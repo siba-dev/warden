@@ -15,7 +15,31 @@ import (
 	"github.com/siba-dev/warden/internal/sbx"
 	"github.com/siba-dev/warden/internal/theme"
 	"github.com/siba-dev/warden/internal/ui/dirpicker"
+	"github.com/siba-dev/warden/internal/ui/kits"
+	"github.com/siba-dev/warden/internal/ui/profiles"
 )
+
+// screen is a full screen shown instead of home (the kits or profiles screen). It gets every
+// key but ctrl+c, and next says where to go: "" to stay, "home", "kits" or "profiles".
+type screen interface {
+	update(tea.Msg) (screen, tea.Cmd)
+	view(w, avail int) (body string, keys [][2]string, status string)
+	next() string
+}
+
+// wrap adapts a sub-screen's value-receiver model to screen.
+type wrap[M interface {
+	Update(tea.Msg) (M, tea.Cmd)
+	View(w, avail int) (string, [][2]string, string)
+	Next() string
+}] struct{ m M }
+
+func (s wrap[M]) update(msg tea.Msg) (screen, tea.Cmd) {
+	m, cmd := s.m.Update(msg)
+	return wrap[M]{m}, cmd
+}
+func (s wrap[M]) view(w, avail int) (string, [][2]string, string) { return s.m.View(w, avail) }
+func (s wrap[M]) next() string                                    { return s.m.Next() }
 
 // quitWindow is how long the second ctrl+c is accepted.
 const quitWindow = 2 * time.Second
@@ -52,6 +76,7 @@ type Model struct {
 	th            theme.Theme
 	cursor        int
 	picker        *dirpicker.Model // non-nil while choosing a directory
+	sub           screen           // non-nil while the kits or profiles screen is open
 	confirm       bool             // asking whether to remove the selected project
 	confirmRemove bool             // which choice has focus in that dialog; false (keep) is the default
 	status        string
@@ -102,6 +127,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.BackgroundColorMsg:
 		m.th = theme.New(msg.IsDark())
+		if m.sub != nil {
+			m.sub, _ = m.sub.update(msg)
+		}
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		if m.picker != nil {
@@ -132,8 +160,29 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.KeyPressMsg:
 		return m.key(msg)
+	default:
+		if m.sub != nil { // the sub-screen's own results, such as a kit check, and pastes
+			var cmd tea.Cmd
+			m.sub, cmd = m.sub.update(msg)
+			return m, cmd
+		}
 	}
 	return m, nil
+}
+
+// open shows the named screen, or home for any other name.
+func (m *Model) open(name string) tea.Cmd {
+	switch name {
+	case "kits":
+		k := kits.New(m.store, m.sbx, m.th)
+		m.sub = wrap[kits.Model]{k}
+		return k.Init()
+	case "profiles":
+		m.sub = wrap[profiles.Model]{profiles.New(m.store, m.th)}
+	default:
+		m.sub = nil
+	}
+	return nil
 }
 
 func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -148,6 +197,13 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	m.status = ""
 	switch {
+	case m.sub != nil:
+		var cmd tea.Cmd
+		m.sub, cmd = m.sub.update(msg)
+		if n := m.sub.next(); n != "" {
+			cmd = tea.Batch(cmd, m.open(n))
+		}
+		return m, cmd
 	case m.picker != nil:
 		p, cmd := m.picker.Update(msg)
 		m.picker = &p
@@ -171,9 +227,9 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q":
 		return m, tea.Quit
-	case "up", "k":
+	case "up":
 		m.cursor = max(m.cursor-1, 0)
-	case "down", "j":
+	case "down":
 		m.cursor = min(m.cursor+1, len(m.store.Dirs)-1)
 	case "a", "enter":
 		if len(m.store.Dirs) == 0 || msg.String() == "a" {
@@ -186,6 +242,12 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "r":
 		cmd := m.refresh()
 		return m, cmd
+	case "k":
+		cmd := m.open("kits")
+		return m, cmd
+	case "p":
+		cmd := m.open("profiles")
+		return m, cmd
 	}
 	return m, nil
 }
@@ -195,32 +257,35 @@ func short(p string) string { return config.Tilde(p) }
 func (m Model) View() tea.View {
 	t := m.th
 	w, avail := max(m.w, 60), max(m.h-chrome, 8)
-	var body, keys string
+	var body string
+	var keys [][2]string
+	status := m.status
 	switch {
+	case m.sub != nil:
+		body, keys, status = m.sub.view(w, avail)
 	case m.picker != nil:
 		body = m.picker.View(t, w-2)
-		keys = dirpicker.Keys(t)
+		keys = dirpicker.Keys()
 	case m.confirm:
 		d := m.store.Dirs[m.cursor]
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, t.Frame("Remove project?", min(w-2, 56), nil, []string{
 			"", " " + short(d), " " + t.Dim("Its files are not touched."), "",
 			" " + m.choice(), ""}))
-		keys = t.Keys([2]string{"←→", "choose"}, [2]string{"enter", "confirm"}, [2]string{"y/n", "remove/keep"})
+		keys = [][2]string{{"←→", "choose"}, {"enter", "confirm"}, {"y/n", "remove/keep"}}
 	case len(m.store.Dirs) == 0:
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, lipgloss.JoinVertical(lipgloss.Center,
 			t.Mark(), "", t.Dim("Your sandboxes, kept in order."), "",
 			t.Dim("Press ")+t.Button(" enter ")+t.Dim(" to add your first project")))
-		keys = t.Keys([2]string{"enter", "add a project"}, [2]string{"q", "quit"})
+		keys = [][2]string{{"enter", "add a project"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
 	default:
 		body = m.projectPanes(w, avail-2)
-		keys = t.Keys([2]string{"↑↓", "move"}, [2]string{"a", "add"}, [2]string{"d", "remove"}, [2]string{"r", "refresh"}, [2]string{"q", "quit"})
+		keys = [][2]string{{"↑↓", "move"}, {"a", "add"}, {"d", "remove"}, {"r", "refresh"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
 	}
 	if m.quitArm != 0 {
-		keys += "   " + t.Notice("Press ctrl+c again to exit")
-	} else if m.status != "" {
-		keys += "   " + m.status
+		status = t.Notice("Press ctrl+c again to exit")
 	}
-	v := tea.NewView(strings.Join([]string{t.Chip("warden"), "", body, "", keys}, "\n"))
+	above, help := t.Footer(w, status, keys...)
+	v := tea.NewView(strings.Join([]string{t.Chip("warden"), "", body, above, help}, "\n"))
 	v.AltScreen = true
 	return v
 }
@@ -228,27 +293,13 @@ func (m Model) View() tea.View {
 // projectPanes draws the two panes w cells wide, each rows rows tall inside its border.
 func (m Model) projectPanes(w, rows int) string {
 	t := m.th
-	l := max(24, (w-5)/3)
-	r := w - l - 5
-	var left []string
+	names := make([]string, len(m.store.Dirs))
 	for i, d := range m.store.Dirs {
-		if i == m.cursor {
-			left = append(left, t.Row(" "+filepath.Base(d), l))
-		} else {
-			left = append(left, " "+filepath.Base(d))
-		}
+		names[i] = filepath.Base(d)
 	}
 	d := m.store.Dirs[m.cursor]
 	right := append([]string{" " + t.Bold(filepath.Base(d)), " " + t.Dim(short(d)), ""}, m.sandboxLines(d)...)
-	n := max(len(left), len(right), rows)
-	for len(left) < n {
-		left = append(left, "")
-	}
-	for len(right) < n {
-		right = append(right, "")
-	}
-	return lipgloss.JoinHorizontal(lipgloss.Top,
-		t.Frame("Projects", l, nil, left), " ", t.Frame("Details", r, nil, right))
+	return t.Panes("Projects", names, m.cursor, "Details", right, w, rows)
 }
 
 // choice draws the dialog's two options; the focused one is filled.

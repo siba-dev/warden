@@ -99,13 +99,42 @@ func (t Theme) Mark() string {
 }
 
 // Keys renders key help as chips: pairs of (key, description).
-func (t Theme) Keys(pairs ...[2]string) string {
+func (t Theme) Keys(pairs ...[2]string) string { return t.keys(" ", "  ", pairs) }
+
+func (t Theme) keys(pad, sep string, pairs [][2]string) string {
 	chip := lipgloss.NewStyle().Background(t.Raised).Foreground(t.Ink)
 	out := make([]string, len(pairs))
 	for i, p := range pairs {
-		out[i] = chip.Render(" "+p[0]+" ") + t.Dim(" "+p[1])
+		out[i] = chip.Render(pad+p[0]+pad) + t.Dim(" "+p[1])
 	}
-	return strings.Join(out, "  ")
+	return strings.Join(out, sep)
+}
+
+// Footer lays out the bottom of a screen w cells wide: key help, and a status after it.
+// Key help that does not fit loses its "move" hint, then its padding. A status that does not fit
+// beside the keys goes on the row above them (above), which is otherwise blank.
+func (t Theme) Footer(w int, status string, pairs ...[2]string) (above, keys string) {
+	keys = t.Keys(pairs...)
+	if lipgloss.Width(keys) > w {
+		var rest [][2]string
+		for _, p := range pairs {
+			if p[1] != "move" {
+				rest = append(rest, p)
+			}
+		}
+		if keys = t.Keys(rest...); lipgloss.Width(keys) > w {
+			keys = t.keys("", " ", rest)
+		}
+	}
+	keys = lipgloss.NewStyle().MaxWidth(w).Render(keys)
+	switch {
+	case status == "":
+	case lipgloss.Width(keys)+3+lipgloss.Width(status) <= w:
+		keys += "   " + status
+	default:
+		above = lipgloss.NewStyle().MaxWidth(w).Render(" " + status)
+	}
+	return above, keys
 }
 
 // Frame draws a rounded, titled box inner cells wide. head lines sit above a divider; pass nil for none.
@@ -128,4 +157,35 @@ func (t Theme) Frame(title string, inner int, head, body []string) string {
 	}
 	out = append(out, b.Render("╰"+strings.Repeat("─", inner)+"╯"))
 	return strings.Join(out, "\n")
+}
+
+// List renders items as a list rows tall and w cells wide, with the cursor row selected.
+// It scrolls so the cursor stays visible.
+func (t Theme) List(items []string, cursor, w, rows int) []string {
+	start := max(0, min(cursor-rows+1, len(items)-rows))
+	var out []string
+	for i := start; i < len(items) && len(out) < rows; i++ {
+		if i == cursor {
+			out = append(out, t.Row(" "+items[i], w))
+		} else {
+			out = append(out, " "+items[i])
+		}
+	}
+	return out
+}
+
+// Panes draws a list frame and a details frame side by side, w cells wide in all and each
+// rows rows tall inside its border. Longer content is cut off.
+func (t Theme) Panes(leftTitle string, left []string, cursor int, rightTitle string, right []string, w, rows int) string {
+	l := max(24, (w-5)/3)
+	r := w - l - 5
+	lines := t.List(left, cursor, l, rows)
+	right = right[:min(len(right), rows)]
+	for len(lines) < rows {
+		lines = append(lines, "")
+	}
+	for len(right) < rows {
+		right = append(right, "")
+	}
+	return lipgloss.JoinHorizontal(lipgloss.Top, t.Frame(leftTitle, l, nil, lines), " ", t.Frame(rightTitle, r, nil, right))
 }
