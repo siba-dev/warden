@@ -5,13 +5,13 @@ A terminal UI (TUI) for managing Docker sandboxes (`sbx`).
 - Runs on Windows, Linux and macOS.
 - One self-contained binary per OS, no runtime to install.
 
-> **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. It cannot start, stop or remove sandboxes yet.
+> **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. You can also keep a catalog of kits and define profiles (an agent plus kits), but warden cannot start, stop or remove sandboxes yet, so profiles are not used for anything yet.
 
 ## Usage
 
 ```
 warden              open the TUI
-warden reset [-y]   delete warden's config (all saved projects); -y skips the prompt
+warden reset [-y]   delete warden's config (saved projects, kits and profiles); -y skips the prompt
 warden help         show help (also -h and --help, and after reset)
 ```
 
@@ -19,10 +19,13 @@ warden help         show help (also -h and --help, and after reset)
 
 | Screen | Keys |
 |---|---|
-| Project list | `↑/↓` or `j/k` move · `a` add · `d` remove (asks first) · `r` refresh sandboxes · `q` quit |
-| First run (no projects) | `enter` add your first project · `q` quit |
+| Project list | `↑/↓` move · `a` add · `d` remove (asks first) · `r` refresh sandboxes · `p` profiles · `k` kits · `q` quit |
+| First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
+| Kits | `↑/↓` move · `a` add · `e` edit name and description · `d` remove (asks first) · `esc` back |
+| Profiles | `↑/↓` move · `a` add · `e` edit · `d` remove (asks first) · `k` kits · `esc` back |
+| Kit and profile forms | `tab`/`shift+tab` (or `↑/↓`) next/previous field · `←/→` choose the agent · `space` tick a kit · `enter` save · `esc` cancel |
 | Directory chooser | `↑/↓` move · `→`/`enter` open · `←`/`backspace` up · `space` choose this directory · `.` toggle hidden · `esc` cancel |
-| Remove dialog | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on keep) · `y` remove · `n` or `esc` keep |
+| Remove dialogs (projects, kits, profiles) | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on keep) · `y` remove · `n` or `esc` keep |
 | Anywhere | `ctrl+c` twice within 2 seconds to exit (the first press shows a hint) |
 
 The directory chooser is built in rather than native, so it looks and behaves the same on every OS. It shows directories only and starts in your home directory.
@@ -35,6 +38,32 @@ The Details pane lists the `sbx` sandboxes whose workspace is the selected proje
 - Paths are compared after resolving symlinks, so `/home/me/x` and `/var/home/me/x` match on systems where `/home` is a symlink (Fedora Atomic and similar).
 - Cloud (detached) sandboxes have no workspace and never match. Only local sandboxes are listed.
 - If `sbx` is missing or you are not signed in, the pane says so (for example `not signed in to Docker · try: sbx login`) and warden keeps working. Run `sbx login` once.
+
+### Kits
+
+A kit adds tools, settings or network access to a sandbox (`sbx` calls these kits *mixins* and takes them with `--kit`). Warden keeps a catalog of the kits you use, and profiles pick from it. A kit has three values:
+
+- **Kit** (the `id`): what warden will hand to `sbx --kit`. One of:
+  - a local directory or ZIP file. Warden stores it as an absolute path, so `./x`, `../x` and `~/x` are resolved when you add it. As in `sbx`, a relative path must start with `./` or `../`.
+  - a git URL: `git+https://github.com/org/repo.git#ref=v1.0&dir=mixins/foo` or `git+ssh://...`
+  - a registry (OCI) reference: `ghcr.io/org/kit:1`, `org/kit:latest`. A bare name such as `python` is a registry reference too.
+  
+  The id is the kit's key: it cannot be changed. To point at another kit, add a new one.
+- **Name** (required) and **Description**, which you can edit.
+
+When you add a kit, and each time you open the kit screen, warden checks it:
+
+- **✓ verified**: a local kit that `sbx --no-input kit inspect --offline --format json` loads as a mixin. This needs neither the sbx daemon nor a login.
+- **◐ not verified**: git and registry kits (`sbx` can only check those online, signed in) are only checked for shape. A local kit is also unverified when `sbx` is not installed.
+- **✕ and the reason**: the path does not exist, the kit does not load, or it is an *agent* kit (`kind: sandbox` in its `spec.yaml`), which `--kit` does not accept. A kit that fails when you add it is not saved.
+
+A kit that a profile uses cannot be removed; warden names the profiles to change first.
+
+### Profiles
+
+A profile is an agent plus kits from the catalog, saved under a name. Profiles are global, not tied to a project. A profile has a **name** (its key, unique ignoring case, cannot be changed), a **description**, an **agent** (one of `sbx`'s built-in agents: `claude`, `codex`, `copilot`, `cursor`, `devin`, `docker-agent`, `droid`, `kiro`, `opencode`, `shell`) and any number of **kits**. The kits keep the catalog's order.
+
+If a profile names a kit that is not in the catalog (only possible by editing `config.json` by hand), warden shows a warning instead of failing, and drops the kit when you save the profile.
 
 ### Settings file
 
@@ -51,14 +80,22 @@ All settings live in one JSON file, `config.json`, inside a `warden` folder in y
   "version": 1,
   "projects": [
     "/home/siba/IdeaProjects/siba-dev/warden"
+  ],
+  "kits": [
+    {"id": "/home/siba/kits/python", "name": "Python tools", "description": "uv, ruff and pytest"},
+    {"id": "ghcr.io/org/kit:1", "name": "Org defaults", "description": ""}
+  ],
+  "profiles": [
+    {"name": "Web dev", "description": "Claude with Python tools", "agent": "claude", "kits": ["/home/siba/kits/python"]}
   ]
 }
 ```
 
 - `version` is the format version. A warden that is older than the file refuses to start and says to update, rather than dropping settings it doesn't know.
+- `kits` and `profiles` were added to version 1 before warden's first release. A file without them loads with both empty.
 - Writes go through a temp file and a rename, so a crash can't leave a half-written file.
 - A `projects.json` from earlier builds (a bare list of paths) is migrated to `config.json` on first launch and then removed.
-- `warden reset` deletes the whole `warden` folder, so the next launch shows the first-run screen. It never touches the project directories themselves. Saved paths are not checked for existence.
+- `warden reset` deletes the whole `warden` folder, so the next launch shows the first-run screen. It never touches the project directories or the kits themselves. Saved paths are not checked for existence.
 
 ## Development
 
@@ -77,11 +114,14 @@ Built on Bubble Tea v2, Bubbles v2 and Lip Gloss v2 (`charm.land/.../v2`). Use t
 | Path | What |
 |---|---|
 | `main.go` | Command handling (`warden`, `warden reset`) and styled CLI output |
-| `internal/sbx/` | The `sbx` client (an interface, the real `sbx ls` runner, a fake for tests) and matching sandboxes to project directories |
-| `internal/config/` | The settings file (`config.json`): load, save, migrate, reset |
-| `internal/theme/` | Colours (light and dark) and shared drawing helpers: frames, selected row, key chips, gradient mark |
-| `internal/ui/` | The root Bubble Tea model and screens |
+| `internal/sbx/` | The `sbx` client (an interface, the real runner for `sbx ls` and `sbx kit inspect`, a fake for tests), matching sandboxes to project directories, the built-in agent list, and classifying and checking kit references |
+| `internal/config/` | The settings file (`config.json`): projects, the kit catalog and profiles; load, save, validate, migrate, reset |
+| `internal/theme/` | Colours (light and dark) and shared drawing helpers: frames, lists and panes, selected row, key chips and footer, gradient mark |
+| `internal/ui/` | The root Bubble Tea model, the home (projects) screen and the switch to sub-screens |
 | `internal/ui/dirpicker/` | The directory chooser |
+| `internal/ui/kits/` | The kit catalog screen |
+| `internal/ui/profiles/` | The profiles screen |
+| `internal/ui/form/` | Labelled text fields with tab focus, used by the kit and profile forms |
 
 ### Design
 
@@ -89,7 +129,7 @@ The look is "rich and layered" in a warm earthy palette: titled rounded frames, 
 
 - All colours live in `internal/theme`; screens never contain hex values.
 - Warden asks the terminal for its background colour at start and picks the light or dark variant.
-- Every screen fills the terminal height, with the title on top and key help pinned to the bottom.
+- Every screen fills the terminal height, with the title on top and key help pinned to the bottom. Key help that is too wide drops its "move" hint, and a status that does not fit beside it goes on the row above.
 - Frames pad or truncate every line to a fixed width, and a test (`internal/theme`) checks that borders cannot misalign. Avoid emoji and other double-width glyphs.
 
 ## Decision: implementation language
@@ -115,8 +155,13 @@ The look is "rich and layered" in a warm earthy palette: titled rounded frames, 
 
 ## Roadmap
 
-1. Sandbox actions from the Details pane: start, stop, remove, open a shell.
-2. A log viewer.
-3. Show a sandbox's published ports and mounts (`sbx inspect --json`).
-4. A GoReleaser config for Windows, Linux and macOS.
-5. Windows: drive switching in the directory chooser (it cannot leave the current drive yet).
+1. Launch a profile for a project: `sbx create`/`sbx run AGENT PATH --kit ...` and hand the terminal over to the agent.
+2. A default profile per project, remembered in `config.json`.
+3. Decide what launching does when the project already has a sandbox (reuse it, ask, or always create a new one).
+4. A default config on first run (for example a starter profile per agent).
+5. Per-profile settings: CPUs, memory, published ports, environment, network policy, kit arguments (`--kit-arg`).
+6. Sandbox actions from the Details pane: start, stop, remove, open a shell.
+7. A log viewer.
+8. Show a sandbox's published ports and mounts (`sbx inspect --json`).
+9. A GoReleaser config for Windows, Linux and macOS.
+10. Windows: drive switching in the directory chooser (it cannot leave the current drive yet).

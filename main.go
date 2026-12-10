@@ -86,7 +86,7 @@ func (c cli) table(rows [][2]string) string {
 func (c cli) usage() string {
 	return " " + c.t.Bold("Usage") + "\n" + c.table([][2]string{
 		{"warden", "open the TUI"},
-		{"warden reset [-y]", "delete warden's config (all saved projects)"},
+		{"warden reset [-y]", "delete warden's config (saved projects, kits and profiles)"},
 		{"warden help", "show this help"},
 	})
 }
@@ -122,7 +122,7 @@ func (c cli) reset(yes bool) error {
 		return nil
 	}
 	if !yes {
-		lipgloss.Print(" " + c.t.Warn("? ") + "Remove " + c.t.Bold(config.Tilde(dir)) + " and forget all projects? " + c.t.Dim("[y/N] "))
+		lipgloss.Print(" " + c.t.Warn("? ") + "Remove " + c.t.Bold(config.Tilde(dir)) + " and forget all projects, kits and profiles? " + c.t.Dim("[y/N] "))
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		lipgloss.Println()
 		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
