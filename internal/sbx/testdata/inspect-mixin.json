@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "2",
+  "kind": "mixin",
+  "name": "py-tools",
+  "version": "1.0",
+  "description": "Python tooling",
+  "environment": {
+    "variables": {
+      "FOO": "bar"
+    }
+  }
+}

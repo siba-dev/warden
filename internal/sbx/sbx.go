@@ -27,9 +27,10 @@ type Sandbox struct {
 	CreatedAt  time.Time `json:"created_at"`
 }
 
-// Client lists sandboxes. Warden depends on this interface, so the UI is testable without sbx.
+// Client is the part of sbx warden uses. Warden depends on this interface, so the UI is testable without sbx.
 type Client interface {
 	List(ctx context.Context) ([]Sandbox, error)
+	InspectKit(ctx context.Context, ref string) (KitInfo, error)
 }
 
 // ErrNotInstalled means no `sbx` binary is on PATH.
@@ -68,10 +69,15 @@ func parse(b []byte) ([]Sandbox, error) {
 }
 
 // cleanErr turns sbx's stderr ("error: not signed in to Docker\n  try: sbx login") into one line.
+// sbx writes both "error:" and "Error:".
 func cleanErr(stderr string, fallback error) string {
 	var parts []string
 	for _, l := range strings.Split(stderr, "\n") {
-		if l = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "error:")); l != "" {
+		l = strings.TrimSpace(l)
+		if len(l) >= 6 && strings.EqualFold(l[:6], "error:") {
+			l = strings.TrimSpace(l[6:])
+		}
+		if l != "" {
 			parts = append(parts, l)
 		}
 	}
@@ -81,10 +87,23 @@ func cleanErr(stderr string, fallback error) string {
 	return strings.Join(parts, " · ")
 }
 
-// Fake is a Client with canned data, for tests.
+// Fake is a Client with canned data, for tests. Kits maps a local kit path to what inspecting it
+// returns; a path not in it does not load.
 type Fake struct {
 	Sandboxes []Sandbox
 	Err       error
+	Kits      map[string]KitInfo
 }
 
 func (f Fake) List(context.Context) ([]Sandbox, error) { return f.Sandboxes, f.Err }
+
+func (f Fake) InspectKit(_ context.Context, ref string) (KitInfo, error) {
+	k, ok := f.Kits[ref]
+	switch {
+	case !ok:
+		return k, errors.New("spec.yaml (or spec.yml) is required")
+	case k.Kind != "mixin":
+		return k, ErrNotMixin
+	}
+	return k, nil
+}

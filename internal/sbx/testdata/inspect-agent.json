@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "2",
+  "kind": "sandbox",
+  "name": "myagent",
+  "version": "1",
+  "sandbox": {
+    "image": "ubuntu:24.04"
+  }
+}
