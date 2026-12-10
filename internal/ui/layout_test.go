@@ -7,17 +7,17 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/siba-dev/warden/internal/projects"
+	"github.com/siba-dev/warden/internal/config"
 	"github.com/siba-dev/warden/internal/sbx"
 )
 
 // TestFillsHeight checks every screen is exactly as tall as the terminal and never wider.
 func TestFillsHeight(t *testing.T) {
-	s := &projects.Store{Dirs: []string{"/home/siba/a", "/home/siba/b"}}
+	s := &config.Store{Dirs: []string{"/home/siba/a", "/home/siba/b"}}
 	for _, hw := range [][2]int{{24, 80}, {40, 120}, {12, 60}} {
 		m := New(s, sbx.Fake{})
 		m.h, m.w = hw[0], hw[1]
-		scr := map[string]Model{"home": m, "empty": func() Model { e := New(&projects.Store{}, sbx.Fake{}); e.h, e.w = hw[0], hw[1]; return e }()}
+		scr := map[string]Model{"home": m, "empty": func() Model { e := New(&config.Store{}, sbx.Fake{}); e.h, e.w = hw[0], hw[1]; return e }()}
 		c := m
 		c.confirm = true
 		scr["confirm"] = c

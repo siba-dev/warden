@@ -78,7 +78,7 @@ Built on Bubble Tea v2, Bubbles v2 and Lip Gloss v2 (`charm.land/.../v2`). Use t
 |---|---|
 | `main.go` | Command handling (`warden`, `warden reset`) and styled CLI output |
 | `internal/sbx/` | The `sbx` client (an interface, the real `sbx ls` runner, a fake for tests) and matching sandboxes to project directories |
-| `internal/projects/` | The settings file (`config.json`): load, save, migrate, reset |
+| `internal/config/` | The settings file (`config.json`): load, save, migrate, reset |
 | `internal/theme/` | Colours (light and dark) and shared drawing helpers: frames, selected row, key chips, gradient mark |
 | `internal/ui/` | The root Bubble Tea model and screens |
 | `internal/ui/dirpicker/` | The directory chooser |

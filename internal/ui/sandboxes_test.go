@@ -8,7 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/siba-dev/warden/internal/projects"
+	"github.com/siba-dev/warden/internal/config"
 	"github.com/siba-dev/warden/internal/sbx"
 )
 
@@ -17,7 +17,7 @@ var ansi = regexp.MustCompile(`\x1b\[[0-9;:]*[A-Za-z]`)
 func plain(m Model) string { return ansi.ReplaceAllString(m.View().Content, "") }
 
 func newModel(c sbx.Client) Model {
-	return New(&projects.Store{Dirs: []string{"/work/app", "/work/other"}}, c)
+	return New(&config.Store{Dirs: []string{"/work/app", "/work/other"}}, c)
 }
 
 func TestFetchMatchesSandboxesToProjects(t *testing.T) {
@@ -63,13 +63,13 @@ func TestRefreshKeyAndNoOverlap(t *testing.T) {
 	if _, cmd := r.(Model).key(tea.KeyPressMsg{Code: 'r'}); cmd != nil {
 		t.Error("r while a fetch is running must not start another")
 	}
-	if cmd := New(&projects.Store{}, nil).Init(); cmd == nil {
+	if cmd := New(&config.Store{}, nil).Init(); cmd == nil {
 		t.Error("Init should still request the background colour without a client")
 	}
 }
 
 func TestNoClientSaysSoAndNeverFetches(t *testing.T) {
-	m := New(&projects.Store{Dirs: []string{"/a"}}, nil)
+	m := New(&config.Store{Dirs: []string{"/a"}}, nil)
 	if out := plain(m); !strings.Contains(out, "sbx is not connected") {
 		t.Errorf("nil client:\n%s", out)
 	}

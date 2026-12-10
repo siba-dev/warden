@@ -1,5 +1,5 @@
-// Package projects persists the list of host directories warden manages.
-package projects
+// Package config persists warden's settings (config.json): projects, kits and profiles.
+package config
 
 import (
 	"encoding/json"

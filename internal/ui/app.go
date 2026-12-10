@@ -11,7 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/siba-dev/warden/internal/projects"
+	"github.com/siba-dev/warden/internal/config"
 	"github.com/siba-dev/warden/internal/sbx"
 	"github.com/siba-dev/warden/internal/theme"
 	"github.com/siba-dev/warden/internal/ui/dirpicker"
@@ -48,7 +48,7 @@ const pickerChrome = chrome + 4
 type disarmMsg int
 
 type Model struct {
-	store         *projects.Store
+	store         *config.Store
 	th            theme.Theme
 	cursor        int
 	picker        *dirpicker.Model // non-nil while choosing a directory
@@ -65,7 +65,7 @@ type Model struct {
 	w, h          int
 }
 
-func New(s *projects.Store, c sbx.Client) Model {
+func New(s *config.Store, c sbx.Client) Model {
 	return Model{store: s, sbx: c, fetching: c != nil, th: theme.New(true), w: 80, h: 24}
 }
 
@@ -190,7 +190,7 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func short(p string) string { return projects.Tilde(p) }
+func short(p string) string { return config.Tilde(p) }
 
 func (m Model) View() tea.View {
 	t := m.th
