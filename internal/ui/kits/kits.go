@@ -298,7 +298,8 @@ func (m Model) details() []string {
 	if k.Description != "" {
 		out = append(out, " "+k.Description)
 	}
-	out = append(out, "", " "+t.Bold("Check"), " "+m.checkLine(k.ID))
+	out = append(out, "", " "+t.Bold("Check"))
+	out = append(out, m.checkLines(k.ID)...)
 	out = append(out, "", " "+t.Bold("Used by"))
 	if users := m.usedBy(k.ID); len(users) > 0 {
 		out = append(out, " "+strings.Join(users, ", "))
@@ -308,23 +309,23 @@ func (m Model) details() []string {
 	return out
 }
 
-// checkLine describes the check of kit id in one line: ✓ verified, ◐ not verified, ✕ why.
-func (m Model) checkLine(id string) string {
+// checkLines describe the check of kit id: ✓ verified, ◐ not verified and why, or ✕ and why.
+func (m Model) checkLines(id string) []string {
 	t := m.th
 	r, ok := m.checks[id]
 	switch {
 	case !ok:
-		return t.Dim("Checking…")
+		return []string{" " + t.Dim("Checking…")}
 	case r.Err != nil:
-		return t.Err("✕ " + r.Err.Error())
+		return []string{" " + t.Err("✕ "+r.Err.Error())}
 	case r.Verified:
-		s := t.OK("✓ verified") + t.Dim(" · local mixin")
+		s := " " + t.OK("✓ verified") + t.Dim(" · local mixin")
 		if r.Info.Name != "" {
 			s += t.Dim(" " + r.Info.Name + " " + r.Info.Version)
 		}
-		return s
+		return []string{s}
 	default:
-		return t.Warn("◐ not verified") + t.Dim(" · "+r.Source.String()+" · "+r.Note)
+		return []string{" " + t.Warn("◐ not verified") + t.Dim(" · "+r.Source.String()), " " + t.Dim(r.Note)}
 	}
 }
 

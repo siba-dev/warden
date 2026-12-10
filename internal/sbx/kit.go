@@ -163,7 +163,7 @@ func CheckKit(ctx context.Context, c Client, ref string) KitCheck {
 		return r
 	}
 	if src != KitLocal {
-		r.Note = "remote kits are checked when a sandbox uses them"
+		r.Note = "sbx checks it when a sandbox uses it"
 		return r
 	}
 	if _, err := os.Stat(id); err != nil {
