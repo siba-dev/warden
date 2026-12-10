@@ -1,0 +1,138 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/term"
+
+	"github.com/siba-dev/warden/internal/projects"
+	"github.com/siba-dev/warden/internal/sbx"
+	"github.com/siba-dev/warden/internal/theme"
+	"github.com/siba-dev/warden/internal/ui"
+)
+
+func main() {
+	c := newCLI()
+	if err := run(c, os.Args[1:]); err != nil {
+		c.fail(err)
+		os.Exit(1)
+	}
+}
+
+func run(c cli, args []string) error {
+	switch {
+	case len(args) == 0:
+		store, err := projects.Open()
+		if err != nil {
+			return err
+		}
+		_, err = tea.NewProgram(ui.New(store, sbx.Exec{})).Run()
+		return err
+	case isHelp(args[0]) || (args[0] == "reset" && len(args) == 2 && isHelp(args[1])):
+		c.help()
+		return nil
+	case args[0] == "reset" && len(args) <= 2 && (len(args) == 1 || args[1] == "-y" || args[1] == "--yes"):
+		return c.reset(len(args) == 2)
+	default:
+		return fmt.Errorf("unknown arguments %q\n\n%s\n\n %s", strings.Join(args, " "), c.usage(), c.t.Dim("Run warden --help for details."))
+	}
+}
+
+// cli prints warden's non-TUI output in the same theme as the TUI.
+type cli struct{ t theme.Theme }
+
+func newCLI() cli {
+	dark := true // only ask the terminal when both ends are one; a pipe would never answer
+	if term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd()) {
+		dark = lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
+	}
+	return cli{theme.New(dark)}
+}
+
+// header prints the title chip and a blank line.
+func (c cli) header(title string) { lipgloss.Println("\n" + c.t.Chip(title) + "\n") }
+
+// result prints indented lines, then a blank line.
+func (c cli) result(lines ...string) {
+	for _, l := range lines {
+		lipgloss.Println(" " + l)
+	}
+	lipgloss.Println()
+}
+
+func (c cli) fail(err error) {
+	lipgloss.Fprintln(os.Stderr, "\n "+c.t.Err("✕ ")+c.t.Err(strings.SplitN(err.Error(), "\n", 2)[0]))
+	if _, rest, ok := strings.Cut(err.Error(), "\n"); ok {
+		lipgloss.Fprintln(os.Stderr, strings.TrimRight(rest, "\n")+"\n")
+	}
+}
+
+func isHelp(a string) bool { return a == "-h" || a == "--help" || a == "help" }
+
+// table renders aligned rows of (left, right), the left column in the accent colour.
+func (c cli) table(rows [][2]string) string {
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = "   " + c.t.Accented(fmt.Sprintf("%-22s", r[0])) + c.t.Dim(r[1])
+	}
+	return strings.Join(out, "\n")
+}
+
+func (c cli) usage() string {
+	return " " + c.t.Bold("Usage") + "\n" + c.table([][2]string{
+		{"warden", "open the TUI"},
+		{"warden reset [-y]", "delete warden's config (all saved projects)"},
+		{"warden help", "show this help"},
+	})
+}
+
+// help prints the full help text; it is also what -h and --help show.
+func (c cli) help() {
+	c.header("warden")
+	lipgloss.Print(" Manage your Docker sandboxes (sbx), one project directory at a time.\n\n")
+	lipgloss.Print(c.usage() + "\n\n")
+	lipgloss.Print(" " + c.t.Bold("Flags") + "\n" + c.table([][2]string{
+		{"-h, --help", "show this help (also works after reset)"},
+		{"-y, --yes", "with reset: skip the confirmation prompt"},
+	}) + "\n\n")
+	lipgloss.Print(" " + c.t.Dim("Config: "+configHint()) + "\n\n")
+}
+
+func configHint() string {
+	dir, err := projects.ConfigDir()
+	if err != nil {
+		return "unknown"
+	}
+	return projects.Tilde(dir) + "/config.json"
+}
+
+func (c cli) reset(yes bool) error {
+	dir, err := projects.ConfigDir()
+	if err != nil {
+		return err
+	}
+	c.header("reset")
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		c.result(c.t.Dim("○ ")+"Nothing to remove", "  "+c.t.Dim(projects.Tilde(dir)+" does not exist"))
+		return nil
+	}
+	if !yes {
+		lipgloss.Print(" " + c.t.Warn("? ") + "Remove " + c.t.Bold(projects.Tilde(dir)) + " and forget all projects? " + c.t.Dim("[y/N] "))
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		lipgloss.Println()
+		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+			c.result(c.t.Dim("○ ") + "Cancelled. Nothing was removed.")
+			return nil
+		}
+	}
+	if err := projects.Reset(); err != nil {
+		return err
+	}
+	c.result(c.t.OK("✓ ")+"Removed "+c.t.Bold(projects.Tilde(dir)), "  "+c.t.Dim("Next launch starts fresh."))
+	return nil
+}

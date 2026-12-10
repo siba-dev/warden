@@ -1,0 +1,35 @@
+package main
+
+import (
+	"github.com/siba-dev/warden/internal/projects"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestHelpFlags(t *testing.T) {
+	home := t.TempDir()
+	for _, k := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
+		t.Setenv(k, home)
+	}
+	dir, _ := projects.ConfigDir()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c := newCLI()
+	for _, args := range [][]string{{"-h"}, {"--help"}, {"help"}, {"reset", "--help"}, {"reset", "-h"}} {
+		if err := run(c, args); err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatal("`reset --help` must show help, not reset the config")
+	}
+}
+
+func TestUnknownArgumentsPointToHelp(t *testing.T) {
+	err := run(newCLI(), []string{"bogus"})
+	if err == nil || !strings.Contains(err.Error(), "warden --help") {
+		t.Errorf("err = %v", err)
+	}
+}
