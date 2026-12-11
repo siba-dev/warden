@@ -21,7 +21,7 @@ warden help         show help (also -h and --help, and after reset)
 |---|---|
 | Project list | `↑/↓` move · `a` add · `d` remove (asks first) · `r` refresh sandboxes · `p` profiles · `k` kits · `q` quit |
 | First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
-| Kits | `↑/↓` move · `a` add · `e` edit name and description · `d` remove (asks first) · `esc` back |
+| Kits | `↑/↓` move · `a` add · `e` edit name and description · `d` remove (asks first) · `p` profiles · `esc` back |
 | Profiles | `↑/↓` move · `a` add · `e` edit · `d` remove (asks first) · `k` kits · `esc` back |
 | Kit and profile forms | `tab`/`shift+tab` (or `↑/↓`) next/previous field · `←/→` choose the kit type or the profile's workload · `space` tick a mixin · `enter` save · `esc` cancel |
 | Directory chooser | `↑/↓` move · `→`/`enter` open · `←`/`backspace` up · `space` choose this directory · `.` toggle hidden · `esc` cancel |

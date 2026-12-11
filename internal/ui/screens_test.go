@@ -289,3 +289,24 @@ func TestNewScreensFit(t *testing.T) {
 		}
 	}
 }
+
+func TestKitsAndProfilesLinkBothWays(t *testing.T) {
+	store := &config.Store{}
+	m := press(t, New(store, sbx.Fake{}), "k", "p")
+	if out := rendered(m); !strings.Contains(out, "No profiles yet") {
+		t.Fatalf("p on the kits screen should open profiles:\n%s", out)
+	}
+	if m = press(t, m, "k"); !strings.Contains(rendered(m), "No kits yet") {
+		t.Fatalf("k on the profiles screen should open kits:\n%s", rendered(m))
+	}
+	m = press(t, m, "a")
+	m = typeText(t, m, "sbx/p")
+	m = press(t, m, "tab")
+	m = typeText(t, m, "p")
+	if out := rendered(m); !strings.Contains(out, "Add kit") || !strings.Contains(out, "sbx/p") {
+		t.Errorf("p in the form should be typed, not switch screens:\n%s", out)
+	}
+	if m = press(t, m, "enter"); len(store.Kits) != 1 || store.Kits[0].Name != "p" {
+		t.Errorf("kit = %+v", store.Kits)
+	}
+}

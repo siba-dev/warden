@@ -62,7 +62,7 @@ func New(s *config.Store, c sbx.Client, t theme.Theme) Model {
 	return Model{store: s, sbx: c, th: t, checks: map[string]sbx.KitCheck{}}
 }
 
-// Next is where the user asked to go: "" to stay, "home" to leave.
+// Next is where the user asked to go: "" to stay, "home" to leave, "profiles" for the profiles screen.
 func (m Model) Next() string { return m.next }
 
 // Init checks every local kit in the background, so the details show whether each still loads
@@ -159,6 +159,8 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		m.next = "home"
+	case "p":
+		m.next = "profiles"
 	case "up":
 		m.cursor = max(m.cursor-1, 0)
 	case "down":
@@ -311,14 +313,14 @@ func (m Model) View(w, avail int) (body string, keys [][2]string, status string)
 			t.Dim("A mixin adds tools, settings or network access to it."),
 			t.Dim("Profiles pick one workload and any mixins from this catalog."), "",
 			t.Dim("Press ") + t.Button(" a ") + t.Dim(" to add your first kit")}, avail)...))
-		return body, [][2]string{{"a", "add a kit"}, {"esc", "back"}}, m.status
+		return body, [][2]string{{"a", "add a kit"}, {"p", "profiles"}, {"esc", "back"}}, m.status
 	}
 	names := make([]string, len(m.store.Kits))
 	for i, k := range m.store.Kits {
 		names[i] = k.Name + " · " + kindLabel(k.Kind)
 	}
 	body = t.Panes("Kits", names, m.cursor, "Details", m.details(), w, avail-2)
-	return body, [][2]string{{"↑↓", "move"}, {"a", "add"}, {"e", "edit"}, {"d", "remove"}, {"esc", "back"}}, m.status
+	return body, [][2]string{{"↑↓", "move"}, {"a", "add"}, {"e", "edit"}, {"d", "remove"}, {"p", "profiles"}, {"esc", "back"}}, m.status
 }
 
 func (m Model) details() []string {
