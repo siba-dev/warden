@@ -5,7 +5,7 @@ A terminal UI (TUI) for managing Docker sandboxes (`sbx`).
 - Runs on Windows, Linux and macOS.
 - One self-contained binary per OS, no runtime to install.
 
-> **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. You can also keep a catalog of kits and define profiles (an agent plus kits), but warden cannot start, stop or remove sandboxes yet, so profiles are not used for anything yet.
+> **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. You can also keep a catalog of kits and define profiles (a workload kit, the agent, plus mixins), but warden cannot start, stop or remove sandboxes yet, so profiles are not used for anything yet.
 
 ## Usage
 
@@ -23,7 +23,7 @@ warden help         show help (also -h and --help, and after reset)
 | First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
 | Kits | `↑/↓` move · `a` add · `e` edit name and description · `d` remove (asks first) · `esc` back |
 | Profiles | `↑/↓` move · `a` add · `e` edit · `d` remove (asks first) · `k` kits · `esc` back |
-| Kit and profile forms | `tab`/`shift+tab` (or `↑/↓`) next/previous field · `←/→` choose the agent · `space` tick a kit · `enter` save · `esc` cancel |
+| Kit and profile forms | `tab`/`shift+tab` (or `↑/↓`) next/previous field · `←/→` choose the kit type or the profile's workload · `space` tick a mixin · `enter` save · `esc` cancel |
 | Directory chooser | `↑/↓` move · `→`/`enter` open · `←`/`backspace` up · `space` choose this directory · `.` toggle hidden · `esc` cancel |
 | Remove dialogs (projects, kits, profiles) | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on keep) · `y` remove · `n` or `esc` keep |
 | Anywhere | `ctrl+c` twice within 2 seconds to exit (the first press shows a hint) |
@@ -41,29 +41,32 @@ The Details pane lists the `sbx` sandboxes whose workspace is the selected proje
 
 ### Kits
 
-A kit adds tools, settings or network access to a sandbox (`sbx` calls these kits *mixins* and takes them with `--kit`). Warden keeps a catalog of the kits you use, and profiles pick from it. A kit has three values:
+In `sbx`, a sandbox is made of kits: exactly one **workload** kit, which is the agent, and any number of **mixins**, which add tools, settings or network access. The built-in agents (`claude`, `codex`, ...) are workload kits too. Warden keeps a catalog of the kits you use, and profiles pick from it. Kit sets (a ready-made workload plus mixins) are not supported.
 
-- **Kit** (the `id`): what warden will hand to `sbx --kit`. One of:
+A kit has four values:
+
+- **Kit** (the `id`): the reference warden will hand to `sbx`. One of:
   - a local directory or ZIP file. Warden stores it as an absolute path, so `./x`, `../x` and `~/x` are resolved when you add it. As in `sbx`, a relative path must start with `./` or `../`.
   - a git URL: `git+https://github.com/org/repo.git#ref=v1.0&dir=mixins/foo` or `git+ssh://...`
-  - a registry (OCI) reference: `ghcr.io/org/kit:1`, `org/kit:latest`. A bare name such as `python` is a registry reference too.
+  - a registry (OCI) reference: `ghcr.io/org/kit:1`, `org/kit:latest`. A bare name such as `python` is a registry reference too. Add a built-in agent by its registry reference, for example `sbx/claude`.
   
   The id is the kit's key: it cannot be changed. To point at another kit, add a new one.
+- **Type**: `workload` or `mixin`, chosen with `←/→` when you add the kit (stored as `kind`). It cannot be changed either.
 - **Name** (required) and **Description**, which you can edit.
 
 When you add a kit, and each time you open the kit screen, warden checks it:
 
-- **✓ verified**: a local kit that `sbx --no-input kit inspect --offline --format json` loads as a mixin. This needs neither the sbx daemon nor a login.
-- **◐ not verified**: git and registry kits (`sbx` can only check those online, signed in) are only checked for shape. A local kit is also unverified when `sbx` is not installed.
-- **✕ and the reason**: the path does not exist, the kit does not load, or it is an *agent* kit (`kind: sandbox` in its `spec.yaml`), which `--kit` does not accept. A kit that fails when you add it is not saved.
+- **✓ verified**: a local kit that `sbx --no-input kit inspect --offline --format json` loads, and whose `kind` matches the chosen type. A `spec.yaml` calls a workload `kind: sandbox` (schema v2, where `kind: agent` is accepted too) or `kind: workload` (v3). This needs neither the sbx daemon nor a login.
+- **◐ not verified**: git and registry kits (`sbx` can only check those online, signed in) are only checked for shape, and their type is taken as you chose it. A local kit is also unverified when `sbx` is not installed.
+- **✕ and the reason**: the path does not exist, the kit does not load, or its kind is not the chosen type (for example a workload added as a mixin). A kit that fails when you add it is not saved.
 
 A kit that a profile uses cannot be removed; warden names the profiles to change first.
 
 ### Profiles
 
-A profile is an agent plus kits from the catalog, saved under a name. Profiles are global, not tied to a project. A profile has a **name** (its key, unique ignoring case, cannot be changed), a **description**, an **agent** (one of `sbx`'s built-in agents: `claude`, `codex`, `copilot`, `cursor`, `devin`, `docker-agent`, `droid`, `kiro`, `opencode`, `shell`) and any number of **kits**. The kits keep the catalog's order.
+A profile is one workload kit plus any number of mixins from the catalog, saved under a name. Profiles are global, not tied to a project. A profile has a **name** (its key, unique ignoring case, cannot be changed), a **description**, a **workload** (required; chosen with `←/→` from the catalog's workload kits) and **mixins** (ticked with `space`; they keep the catalog's order). Until the catalog has a workload kit, the profile screen asks you to add one first.
 
-If a profile names a kit that is not in the catalog (only possible by editing `config.json` by hand), warden shows a warning instead of failing, and drops the kit when you save the profile.
+If a profile names a kit that is not in the catalog (only possible by editing `config.json` by hand), warden shows a warning instead of failing. When you save the profile, the workload you picked replaces a missing one and missing mixins are dropped.
 
 ### Settings file
 
@@ -82,11 +85,12 @@ All settings live in one JSON file, `config.json`, inside a `warden` folder in y
     "/home/siba/IdeaProjects/siba-dev/warden"
   ],
   "kits": [
-    {"id": "/home/siba/kits/python", "name": "Python tools", "description": "uv, ruff and pytest"},
-    {"id": "ghcr.io/org/kit:1", "name": "Org defaults", "description": ""}
+    {"id": "sbx/claude", "kind": "workload", "name": "Claude", "description": ""},
+    {"id": "/home/siba/kits/python", "kind": "mixin", "name": "Python tools", "description": "uv, ruff and pytest"},
+    {"id": "ghcr.io/org/kit:1", "kind": "mixin", "name": "Org defaults", "description": ""}
   ],
   "profiles": [
-    {"name": "Web dev", "description": "Claude with Python tools", "agent": "claude", "kits": ["/home/siba/kits/python"]}
+    {"name": "Web dev", "description": "Claude with Python tools", "workload": "sbx/claude", "mixins": ["/home/siba/kits/python"]}
   ]
 }
 ```
@@ -114,7 +118,7 @@ Built on Bubble Tea v2, Bubbles v2 and Lip Gloss v2 (`charm.land/.../v2`). Use t
 | Path | What |
 |---|---|
 | `main.go` | Command handling (`warden`, `warden reset`) and styled CLI output |
-| `internal/sbx/` | The `sbx` client (an interface, the real runner for `sbx ls` and `sbx kit inspect`, a fake for tests), matching sandboxes to project directories, the built-in agent list, and classifying and checking kit references |
+| `internal/sbx/` | The `sbx` client (an interface, the real runner for `sbx ls` and `sbx kit inspect`, a fake for tests), matching sandboxes to project directories, and classifying and checking kit references |
 | `internal/config/` | The settings file (`config.json`): projects, the kit catalog and profiles; load, save, validate, migrate, reset |
 | `internal/theme/` | Colours (light and dark) and shared drawing helpers: frames, lists and panes, selected row, key chips and footer, gradient mark |
 | `internal/ui/` | The root Bubble Tea model, the home (projects) screen and the switch to sub-screens |
@@ -155,10 +159,10 @@ The look is "rich and layered" in a warm earthy palette: titled rounded frames, 
 
 ## Roadmap
 
-1. Launch a profile for a project: `sbx create`/`sbx run AGENT PATH --kit ...` and hand the terminal over to the agent.
+1. Launch a profile for a project: `sbx create`/`sbx run WORKLOAD PATH --kit MIXIN ...` and hand the terminal over to the agent.
 2. A default profile per project, remembered in `config.json`.
 3. Decide what launching does when the project already has a sandbox (reuse it, ask, or always create a new one).
-4. A default config on first run (for example a starter profile per agent).
+4. A default config on first run (for example the built-in agents as workload kits and a starter profile).
 5. Per-profile settings: CPUs, memory, published ports, environment, network policy, kit arguments (`--kit-arg`).
 6. Sandbox actions from the Details pane: start, stop, remove, open a shell.
 7. A log viewer.
