@@ -68,12 +68,20 @@ func TestParseRealKitInspect(t *testing.T) {
 	if err != nil || k.Kind != "mixin" || k.Name != "py-tools" || k.Version != "1.0" || k.Description != "Python tooling" || k.SchemaVersion != "2" {
 		t.Errorf("mixin = %+v, %v", k, err)
 	}
-	b, _ = os.ReadFile("testdata/inspect-agent.json")
-	if k, err := parseKit(b); !errors.Is(err, ErrNotMixin) || k.Kind != "sandbox" {
+	b, _ = os.ReadFile("testdata/inspect-agent.json") // kind: sandbox
+	if k, err := parseKit(b); err != nil || k.Kind != "workload" || k.Name != "myagent" {
 		t.Errorf("agent kit = %+v, %v", k, err)
 	}
 	if _, err := parseKit([]byte("{nope")); err == nil {
 		t.Error("garbage should error")
+	}
+}
+
+func TestNormKind(t *testing.T) {
+	for in, want := range map[string]string{"sandbox": "workload", "agent": "workload", "workload": "workload", "mixin": "mixin", "set": "set"} {
+		if got := normKind(in); got != want {
+			t.Errorf("%s -> %s, want %s", in, got, want)
+		}
 	}
 }
 
@@ -102,22 +110,30 @@ func TestCheckKit(t *testing.T) {
 	c := Fake{Kits: map[string]KitInfo{mixin: {Kind: "mixin", Name: "m"}, agent: {Kind: "sandbox"}}}
 	ctx := context.Background()
 
-	if r := CheckKit(ctx, c, mixin); !r.Verified || r.Err != nil || r.Info.Name != "m" {
+	if r := CheckKit(ctx, c, mixin, "mixin"); !r.Verified || r.Err != nil || r.Info.Name != "m" {
 		t.Errorf("mixin: %+v", r)
 	}
-	if r := CheckKit(ctx, c, agent); !errors.Is(r.Err, ErrNotMixin) {
-		t.Errorf("agent kit: %+v", r)
+	if r := CheckKit(ctx, c, agent, "workload"); !r.Verified || r.Err != nil {
+		t.Errorf("workload (kind sandbox) as workload: %+v", r)
 	}
-	if r := CheckKit(ctx, c, broken); r.Err == nil || r.Verified {
+	if r := CheckKit(ctx, c, agent, "mixin"); r.Err == nil || r.Err.Error() != "this is a workload kit, not a mixin" {
+		t.Errorf("workload as mixin: %+v", r)
+	}
+	if r := CheckKit(ctx, c, mixin, "workload"); r.Err == nil || r.Err.Error() != "this is a mixin kit, not a workload" {
+		t.Errorf("mixin as workload: %+v", r)
+	}
+	if r := CheckKit(ctx, c, broken, "mixin"); r.Err == nil || r.Verified {
 		t.Errorf("broken: %+v", r)
 	}
-	if r := CheckKit(ctx, c, filepath.Join(dir, "gone")); r.Err == nil || !strings.Contains(r.Err.Error(), "does not exist") {
+	if r := CheckKit(ctx, c, filepath.Join(dir, "gone"), "mixin"); r.Err == nil || !strings.Contains(r.Err.Error(), "does not exist") {
 		t.Errorf("missing: %+v", r)
 	}
-	if r := CheckKit(ctx, c, "ghcr.io/org/kit:1"); r.Err != nil || r.Verified || r.Note == "" || r.Source != KitOCI {
-		t.Errorf("remote: %+v", r)
+	for _, ref := range []string{"ghcr.io/org/kit:1", "sbx/claude"} {
+		if r := CheckKit(ctx, c, ref, "workload"); r.Err != nil || r.Verified || r.Note == "" || r.Source != KitOCI {
+			t.Errorf("remote %s: %+v", ref, r)
+		}
 	}
-	if r := CheckKit(ctx, noSbx{}, mixin); r.Err != nil || r.Verified || r.Note == "" {
+	if r := CheckKit(ctx, noSbx{}, mixin, "mixin"); r.Err != nil || r.Verified || r.Note == "" {
 		t.Errorf("without sbx a local kit is unverified, not rejected: %+v", r)
 	}
 }

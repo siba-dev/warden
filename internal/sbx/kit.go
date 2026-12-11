@@ -84,8 +84,9 @@ func expandHome(p string) (string, error) {
 }
 
 // KitInfo is the part of `sbx kit inspect --format json` warden reads. The output is the kit's
-// spec.yaml as JSON; Kind is "mixin" or "sandbox" (an agent kit; spec.yaml may say "agent" but
-// sbx v0.56.0 reports it as "sandbox").
+// spec.yaml as JSON. Kind is normalised to "workload" or "mixin": a v2 spec calls a workload
+// (agent) kit "sandbox" (spec.yaml may say "agent", which sbx v0.56.0 reports as "sandbox"),
+// and v3 calls it "workload".
 type KitInfo struct {
 	SchemaVersion string `json:"schemaVersion"`
 	Kind          string `json:"kind"`
@@ -93,9 +94,6 @@ type KitInfo struct {
 	Version       string `json:"version"`
 	Description   string `json:"description"`
 }
-
-// ErrNotMixin means the kit defines an agent; `sbx --kit` takes only mixins.
-var ErrNotMixin = errors.New("this is an agent kit, but profiles can only add mixin kits")
 
 // InspectKit runs `sbx kit inspect --offline` on a local directory or ZIP. Offline, it needs neither
 // the sbx daemon nor a login, but it accepts only local references.
@@ -121,10 +119,17 @@ func parseKit(b []byte) (KitInfo, error) {
 	if err := json.Unmarshal(b, &k); err != nil {
 		return k, fmt.Errorf("unexpected `sbx kit inspect` output: %w", err)
 	}
-	if k.Kind != "mixin" {
-		return k, ErrNotMixin
-	}
+	k.Kind = normKind(k.Kind)
 	return k, nil
+}
+
+// normKind maps the kinds sbx reports to "workload" or "mixin"; anything else is kept as it is.
+func normKind(k string) string {
+	switch k {
+	case "sandbox", "agent", "workload":
+		return "workload"
+	}
+	return k
 }
 
 // cleanKitErr is cleanErr without sbx's "try: sbx kit inspect --help" hint (it does not help
@@ -148,15 +153,16 @@ type KitCheck struct {
 	ID       string    // the normalised reference, the form to store
 	Source   KitSource //
 	Info     KitInfo   // from sbx, for verified local kits
-	Verified bool      // sbx loaded it as a mixin; remote kits are never verified
+	Verified bool      // sbx loaded it, and it is of the kind asked for; remote kits are never verified
 	Note     string    // why an acceptable kit is not verified
 	Err      error     // the kit cannot be used
 }
 
 // CheckKit normalises ref and checks what can be checked without the network or a login:
-// local kits through `sbx kit inspect --offline`, git and OCI references by shape only.
+// local kits through `sbx kit inspect --offline`, which must report kind want ("workload" or
+// "mixin"); git and OCI references by shape only, so their kind is taken as given.
 // A missing sbx leaves a local kit unverified rather than rejected.
-func CheckKit(ctx context.Context, c Client, ref string) KitCheck {
+func CheckKit(ctx context.Context, c Client, ref, want string) KitCheck {
 	id, src, err := NormalizeKit(ref)
 	r := KitCheck{ID: id, Source: src, Err: err}
 	if err != nil {
@@ -176,6 +182,8 @@ func CheckKit(ctx context.Context, c Client, ref string) KitCheck {
 		r.Note = err.Error()
 	case err != nil:
 		r.Err = err
+	case r.Info.Kind != want:
+		r.Err = fmt.Errorf("this is a %s kit, not a %s", r.Info.Kind, want)
 	default:
 		r.Verified = true
 	}

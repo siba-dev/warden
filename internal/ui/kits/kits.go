@@ -22,6 +22,7 @@ const (
 	fRef = iota
 	fName
 	fDesc
+	fKind // a slot after the text fields: the workload/mixin selector
 )
 
 type mode int
@@ -46,8 +47,9 @@ type Model struct {
 	cursor        int
 	mode          mode
 	form          form.Model
-	adding        bool // the form adds a kit (otherwise it edits the selected one)
-	checking      int  // seq of the submit being checked, 0 if none
+	adding        bool   // the form adds a kit (otherwise it edits the selected one)
+	kind          string // the kind chosen in the form
+	checking      int    // seq of the submit being checked, 0 if none
 	seq           int
 	formErr       string
 	confirmRemove bool
@@ -63,21 +65,26 @@ func New(s *config.Store, c sbx.Client, t theme.Theme) Model {
 // Next is where the user asked to go: "" to stay, "home" to leave.
 func (m Model) Next() string { return m.next }
 
-// Init checks every local kit in the background, so the details show whether each still loads.
+// Init checks every local kit in the background, so the details show whether each still loads
+// and is still of its kind. A kit without a valid kind (a hand-edited file) is not checked.
 func (m Model) Init() tea.Cmd {
 	var cmds []tea.Cmd
 	for _, k := range m.store.Kits {
-		cmds = append(cmds, m.check(k.ID, 0))
+		if validKind(k.Kind) {
+			cmds = append(cmds, m.check(k.ID, k.Kind, 0))
+		}
 	}
 	return tea.Batch(cmds...)
 }
 
-func (m Model) check(ref string, seq int) tea.Cmd {
+func validKind(k string) bool { return k == config.KindWorkload || k == config.KindMixin }
+
+func (m Model) check(ref, kind string, seq int) tea.Cmd {
 	c := m.sbx
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
-		return checkedMsg{seq, ref, sbx.CheckKit(ctx, c, ref)}
+		return checkedMsg{seq, ref, sbx.CheckKit(ctx, c, ref, kind)}
 	}
 }
 
@@ -113,7 +120,7 @@ func (m Model) checked(msg checkedMsg) Model {
 		m.formErr = m.th.Err("✕ " + msg.r.Err.Error())
 		return m
 	}
-	k := config.Kit{ID: msg.r.ID, Name: m.form.Value(fName), Description: m.form.Value(fDesc)}
+	k := config.Kit{ID: msg.r.ID, Kind: m.kind, Name: m.form.Value(fName), Description: m.form.Value(fDesc)}
 	if err := m.store.AddKit(k); err != nil {
 		m.formErr = m.th.Err("✕ " + err.Error())
 		return m
@@ -196,13 +203,16 @@ func (m *Model) openForm(add bool) {
 	m.form.SetPlaceholder(fRef, "~/kits/python or ghcr.io/org/kit:1")
 	m.form.SetPlaceholder(fName, "shown in lists")
 	m.form.SetPlaceholder(fDesc, "optional")
-	m.adding, m.mode, m.formErr, m.checking = add, editing, "", 0
-	if !add {
+	m.adding, m.mode, m.formErr, m.checking, m.kind = add, editing, "", 0, config.KindMixin
+	if add {
+		m.form.AddSlots("Type")
+	} else {
 		k := m.store.Kits[m.cursor]
 		m.form.SetValue(fRef, config.Tilde(k.ID))
 		m.form.SetValue(fName, k.Name)
 		m.form.SetValue(fDesc, k.Description)
-		m.form.Lock(fRef) // the id is the kit's key and cannot change
+		m.form.Lock(fRef) // the id is the kit's key and cannot change, and neither can the kind
+		m.kind = k.Kind
 	}
 }
 
@@ -213,6 +223,18 @@ func (m Model) formKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	case "enter":
 		return m.submit()
+	case "left", "right":
+		if m.adding && m.form.Focus() == fKind {
+			if m.kind == config.KindMixin {
+				m.kind = config.KindWorkload
+			} else {
+				m.kind = config.KindMixin
+			}
+			return m, nil
+		}
+	}
+	if m.form.Focus() == fKind && msg.Text != "" {
+		return m, nil // typing on the selector does nothing
 	}
 	var cmd tea.Cmd
 	m.form, cmd = m.form.Update(msg)
@@ -248,16 +270,19 @@ func (m Model) submit() (Model, tea.Cmd) {
 	}
 	m.seq++
 	m.checking, m.formErr = m.seq, m.th.Warn("◐ Checking…")
-	cmd := m.check(id, m.seq)
+	cmd := m.check(id, m.kind, m.seq)
 	return m, cmd
 }
 
-// usedBy names the profiles that use kit id.
+// usedBy names the profiles that use kit id, with the role it has there.
 func (m Model) usedBy(id string) []string {
 	var out []string
 	for _, p := range m.store.Profiles {
-		if slices.Contains(p.Kits, id) {
-			out = append(out, p.Name)
+		switch {
+		case p.Workload == id:
+			out = append(out, p.Name+" (workload)")
+		case slices.Contains(p.Mixins, id):
+			out = append(out, p.Name+" (mixin)")
 		}
 	}
 	return out
@@ -268,7 +293,11 @@ func (m Model) View(w, avail int) (body string, keys [][2]string, status string)
 	t := m.th
 	switch {
 	case m.mode == editing:
-		return m.formView(w, avail), [][2]string{{"tab", "next field"}, {"enter", "save"}, {"esc", "cancel"}}, ""
+		keys := [][2]string{{"tab", "next field"}, {"enter", "save"}, {"esc", "cancel"}}
+		if m.adding && m.form.Focus() == fKind {
+			keys = append([][2]string{{"←→", "type"}}, keys...)
+		}
+		return m.formView(w, avail), keys, ""
 	case m.mode == confirming:
 		k := m.store.Kits[m.cursor]
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, t.Frame("Remove kit?", min(w-2, 56), nil, form.Fit([]string{
@@ -278,14 +307,15 @@ func (m Model) View(w, avail int) (body string, keys [][2]string, status string)
 	case len(m.store.Kits) == 0:
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, lipgloss.JoinVertical(lipgloss.Center, form.Fit([]string{
 			t.Bold("No kits yet"), "",
-			t.Dim("A kit adds tools, settings or network access to a sandbox."),
-			t.Dim("Profiles pick their kits from this catalog."), "",
+			t.Dim("A workload kit is the agent, such as sbx/claude."),
+			t.Dim("A mixin adds tools, settings or network access to it."),
+			t.Dim("Profiles pick one workload and any mixins from this catalog."), "",
 			t.Dim("Press ") + t.Button(" a ") + t.Dim(" to add your first kit")}, avail)...))
 		return body, [][2]string{{"a", "add a kit"}, {"esc", "back"}}, m.status
 	}
 	names := make([]string, len(m.store.Kits))
 	for i, k := range m.store.Kits {
-		names[i] = k.Name
+		names[i] = k.Name + " · " + kindLabel(k.Kind)
 	}
 	body = t.Panes("Kits", names, m.cursor, "Details", m.details(), w, avail-2)
 	return body, [][2]string{{"↑↓", "move"}, {"a", "add"}, {"e", "edit"}, {"d", "remove"}, {"esc", "back"}}, m.status
@@ -298,8 +328,18 @@ func (m Model) details() []string {
 	if k.Description != "" {
 		out = append(out, " "+k.Description)
 	}
+	out = append(out, "", " "+t.Bold("Type"))
+	if validKind(k.Kind) {
+		out = append(out, " "+k.Kind)
+	} else {
+		out = append(out, " "+t.Warn("◐ no valid type"))
+	}
 	out = append(out, "", " "+t.Bold("Check"))
-	out = append(out, m.checkLines(k.ID)...)
+	if validKind(k.Kind) {
+		out = append(out, m.checkLines(k.ID)...)
+	} else {
+		out = append(out, " "+t.Dim("Not checked. Remove it and add it again."))
+	}
 	out = append(out, "", " "+t.Bold("Used by"))
 	if users := m.usedBy(k.ID); len(users) > 0 {
 		out = append(out, " "+strings.Join(users, ", "))
@@ -319,7 +359,7 @@ func (m Model) checkLines(id string) []string {
 	case r.Err != nil:
 		return []string{" " + t.Err("✕ "+r.Err.Error())}
 	case r.Verified:
-		s := " " + t.OK("✓ verified") + t.Dim(" · local mixin")
+		s := " " + t.OK("✓ verified") + t.Dim(" · local "+r.Info.Kind)
 		if r.Info.Name != "" {
 			s += t.Dim(" " + r.Info.Name + " " + r.Info.Version)
 		}
@@ -336,10 +376,19 @@ func (m Model) formView(w, avail int) string {
 	if !m.adding {
 		title = "Edit kit"
 	}
-	lines := append([]string{""}, m.form.View(t, inner-1)...)
-	hint := "A directory, ZIP, git+https:// URL or registry reference."
+	f := m.form
+	lines := append([]string{""}, f.View(t, inner-1)...)
+	kind := t.Dim(kindLabel(m.kind))
+	if m.adding {
+		kind = "  " + m.kind
+		if f.Focus() == fKind {
+			kind = t.Accented("← ") + t.Bold(m.kind) + t.Accented(" →")
+		}
+	}
+	lines = append(lines, f.Line(t, "Type", m.adding && f.Focus() == fKind, kind))
+	hint := "Path, ZIP, git+https:// URL or registry ref (sbx/claude)."
 	if !m.adding {
-		hint = "The reference cannot change; add a new kit instead."
+		hint = "Reference and type cannot change; add a new kit instead."
 	}
 	lines = append(lines, "", " "+t.Dim(hint))
 	if m.formErr != "" {
@@ -347,4 +396,12 @@ func (m Model) formView(w, avail int) string {
 	}
 	lines = append(lines, "")
 	return lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, t.Frame(title, inner, nil, form.Fit(lines, avail-2)))
+}
+
+// kindLabel is a kit's kind for display; an invalid one (hand-edited file) shows as "no type".
+func kindLabel(k string) string {
+	if validKind(k) {
+		return k
+	}
+	return "no type"
 }

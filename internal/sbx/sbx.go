@@ -99,11 +99,9 @@ func (f Fake) List(context.Context) ([]Sandbox, error) { return f.Sandboxes, f.E
 
 func (f Fake) InspectKit(_ context.Context, ref string) (KitInfo, error) {
 	k, ok := f.Kits[ref]
-	switch {
-	case !ok:
+	if !ok {
 		return k, errors.New("spec.yaml (or spec.yml) is required")
-	case k.Kind != "mixin":
-		return k, ErrNotMixin
 	}
+	k.Kind = normKind(k.Kind)
 	return k, nil
 }

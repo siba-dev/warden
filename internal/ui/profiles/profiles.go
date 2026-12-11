@@ -1,5 +1,5 @@
-// Package profiles is the profiles screen: saved combinations of an agent and kits from the
-// catalog, with forms to add, edit and remove them.
+// Package profiles is the profiles screen: saved combinations of one workload kit and any
+// mixins from the catalog, with forms to add, edit and remove them.
 package profiles
 
 import (
@@ -10,17 +10,16 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/siba-dev/warden/internal/config"
-	"github.com/siba-dev/warden/internal/sbx"
 	"github.com/siba-dev/warden/internal/theme"
 	"github.com/siba-dev/warden/internal/ui/form"
 )
 
-// Form slots: two text fields, then the agent picker and the kit checklist.
+// Form slots: two text fields, then the workload picker and the mixin checklist.
 const (
 	fName = iota
 	fDesc
-	fAgent
-	fKits
+	fWorkload
+	fMixins
 )
 
 type mode int
@@ -38,10 +37,10 @@ type Model struct {
 	mode          mode
 	form          form.Model
 	adding        bool
-	agent         int             // index into sbx.Agents
-	picked        map[string]bool // kit ids ticked in the form
-	kitCursor     int
-	missing       []string // kits of the edited profile that are not in the catalog
+	workload      int             // index into workloads()
+	picked        map[string]bool // mixin ids ticked in the form
+	kitCursor     int             // index into mixins()
+	missing       []string        // kits of the edited profile that are not in the catalog
 	formErr       string
 	confirmRemove bool
 	status        string
@@ -102,12 +101,15 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		m.cursor = max(m.cursor-1, 0)
 	case "down":
 		m.cursor = max(min(m.cursor+1, len(m.store.Profiles)-1), 0)
-	case "a":
-		m.openForm(true)
-	case "enter":
-		if len(m.store.Profiles) == 0 {
-			m.openForm(true)
+	case "a", "enter":
+		if msg.String() == "enter" && len(m.store.Profiles) > 0 {
+			break
 		}
+		if len(m.workloads()) == 0 {
+			m.status = m.th.Warn("◐ add a workload kit first: press k")
+			break
+		}
+		m.openForm(true)
 	case "e":
 		if len(m.store.Profiles) > 0 {
 			m.openForm(false)
@@ -131,23 +133,37 @@ func (m *Model) remove() {
 	m.mode = listing
 }
 
+// workloads and mixins are the catalog's kits of each kind, in catalog order.
+func (m Model) workloads() []config.Kit { return m.ofKind(config.KindWorkload) }
+func (m Model) mixins() []config.Kit    { return m.ofKind(config.KindMixin) }
+
+func (m Model) ofKind(kind string) []config.Kit {
+	var out []config.Kit
+	for _, k := range m.store.Kits {
+		if k.Kind == kind {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 func (m *Model) openForm(add bool) {
 	m.form = form.New(m.th, "Name", "Description")
 	m.form.SetPlaceholder(fName, "for example: Web dev")
 	m.form.SetPlaceholder(fDesc, "optional")
-	m.form.AddSlots("Agent")
-	if len(m.store.Kits) > 0 {
-		m.form.AddSlots("Kits")
+	m.form.AddSlots("Workload")
+	if len(m.mixins()) > 0 {
+		m.form.AddSlots("Mixins")
 	}
-	m.adding, m.mode, m.formErr, m.agent, m.kitCursor, m.missing = add, editing, "", 0, 0, nil
+	m.adding, m.mode, m.formErr, m.workload, m.kitCursor, m.missing = add, editing, "", 0, 0, nil
 	m.picked = map[string]bool{}
 	if !add {
 		p := m.store.Profiles[m.cursor]
 		m.form.SetValue(fName, p.Name)
 		m.form.SetValue(fDesc, p.Description)
 		m.form.Lock(fName) // the name is the profile's key and cannot change
-		m.agent = max(slices.Index(sbx.Agents, p.Agent), 0)
-		for _, id := range p.Kits {
+		m.workload = max(slices.IndexFunc(m.workloads(), func(k config.Kit) bool { return k.ID == p.Workload }), 0)
+		for _, id := range p.Mixins {
 			m.picked[id] = true
 		}
 		m.missing = m.store.MissingKits(p)
@@ -156,34 +172,37 @@ func (m *Model) openForm(add bool) {
 
 func (m Model) formKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	k := msg.String()
+	mixins := m.mixins()
 	switch {
 	case k == "esc":
 		m.mode = listing
 		return m, nil
 	case k == "enter":
 		return m.submit(), nil
-	case m.form.Focus() == fAgent && (k == "left" || k == "right"):
-		n := len(sbx.Agents)
-		if k == "left" {
-			m.agent = (m.agent + n - 1) % n
-		} else {
-			m.agent = (m.agent + 1) % n
+	case m.form.Focus() == fWorkload && (k == "left" || k == "right"):
+		if n := len(m.workloads()); n > 0 {
+			if k == "left" {
+				m.workload = (m.workload + n - 1) % n
+			} else {
+				m.workload = (m.workload + 1) % n
+			}
 		}
 		return m, nil
-	case m.form.Focus() == fKits && len(m.store.Kits) > 0:
+	case m.form.Focus() == fMixins && len(mixins) > 0:
 		switch {
 		case k == "space":
-			id := m.store.Kits[m.kitCursor].ID
+			id := mixins[m.kitCursor].ID
 			m.picked[id] = !m.picked[id]
 			return m, nil
 		case k == "up" && m.kitCursor > 0:
 			m.kitCursor--
 			return m, nil
-		case k == "down" && m.kitCursor < len(m.store.Kits)-1:
+		case k == "down" && m.kitCursor < len(mixins)-1:
 			m.kitCursor++
 			return m, nil
 		}
-	case m.form.Focus() >= fAgent && msg.Text != "" && k != "space":
+	}
+	if m.form.Focus() >= fWorkload && msg.Text != "" {
 		return m, nil // typing on the picker or checklist does nothing
 	}
 	var cmd tea.Cmd
@@ -192,10 +211,13 @@ func (m Model) formKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 }
 
 func (m Model) submit() Model {
-	p := config.Profile{Name: m.form.Value(fName), Description: m.form.Value(fDesc), Agent: sbx.Agents[m.agent]}
-	for _, k := range m.store.Kits {
+	p := config.Profile{Name: m.form.Value(fName), Description: m.form.Value(fDesc)}
+	if w := m.workloads(); len(w) > 0 {
+		p.Workload = w[m.workload].ID
+	}
+	for _, k := range m.mixins() {
 		if m.picked[k.ID] {
-			p.Kits = append(p.Kits, k.ID)
+			p.Mixins = append(p.Mixins, k.ID)
 		}
 	}
 	var err error
@@ -225,9 +247,9 @@ func (m Model) View(w, avail int) (body string, keys [][2]string, status string)
 	case m.mode == editing:
 		keys := [][2]string{{"tab", "next"}, {"enter", "save"}, {"esc", "cancel"}}
 		switch m.form.Focus() {
-		case fAgent:
-			keys = append([][2]string{{"←→", "agent"}}, keys...)
-		case fKits:
+		case fWorkload:
+			keys = append([][2]string{{"←→", "workload"}}, keys...)
+		case fMixins:
 			keys = append([][2]string{{"space", "toggle"}}, keys...)
 		}
 		return m.formView(w, avail), keys, ""
@@ -250,12 +272,12 @@ func (m Model) View(w, avail int) (body string, keys [][2]string, status string)
 
 func (m Model) emptyView(w, avail int) (string, [][2]string, string) {
 	t := m.th
-	lines := []string{t.Bold("No profiles yet"), "", t.Dim("A profile is an agent plus the kits it starts with."), ""}
+	lines := []string{t.Bold("No profiles yet"), "", t.Dim("A profile is one workload kit (the agent) plus any mixins."), ""}
 	keys := [][2]string{{"a", "add a profile"}, {"k", "kits"}, {"esc", "back"}}
-	if len(m.store.Kits) == 0 {
-		lines = append(lines, t.Warn("Add a kit first: ")+t.Dim("press ")+t.Button(" k ")+t.Dim(" to open the kit catalog"),
-			t.Dim("or press a for a profile with an agent only"))
-		keys = [][2]string{{"k", "add a kit"}, {"a", "agent-only profile"}, {"esc", "back"}}
+	if len(m.workloads()) == 0 {
+		lines = append(lines, t.Warn("Add a workload kit first: ")+t.Dim("press ")+t.Button(" k ")+t.Dim(" to open the kit catalog"),
+			t.Dim("for example sbx/claude, as type workload"))
+		keys = [][2]string{{"k", "add a kit"}, {"esc", "back"}}
 	} else {
 		lines = append(lines, t.Dim("Press ")+t.Button(" a ")+t.Dim(" to create your first profile"))
 	}
@@ -270,11 +292,20 @@ func (m Model) details() []string {
 	if p.Description != "" {
 		out = append(out, " "+t.Dim(p.Description))
 	}
-	out = append(out, "", " "+t.Bold("Agent"), " "+p.Agent, "", " "+t.Bold("Kits"))
-	if len(p.Kits) == 0 {
-		out = append(out, " "+t.Dim("None: the agent only."))
+	out = append(out, "", " "+t.Bold("Workload"))
+	switch k, ok := m.store.Kit(p.Workload); {
+	case p.Workload == "":
+		out = append(out, " "+t.Warn("◐ no workload kit: edit to choose one"))
+	case !ok:
+		out = append(out, " "+t.Warn("◐ "+config.Tilde(p.Workload)+" is not in the kit catalog"))
+	default:
+		out = append(out, " "+k.Name+" "+t.Dim(config.Tilde(k.ID)))
 	}
-	for _, id := range p.Kits {
+	out = append(out, "", " "+t.Bold("Mixins"))
+	if len(p.Mixins) == 0 {
+		out = append(out, " "+t.Dim("None."))
+	}
+	for _, id := range p.Mixins {
 		if k, ok := m.store.Kit(id); ok {
 			out = append(out, " "+t.OK("●")+" "+k.Name+" "+t.Dim(config.Tilde(k.ID)))
 		} else {
@@ -294,34 +325,38 @@ func (m Model) formView(w, avail int) string {
 	f := m.form
 	lines := append([]string{""}, f.View(t, inner-1)...)
 
-	agent := sbx.Agents[m.agent]
-	if f.Focus() == fAgent {
-		agent = t.Accented("← ") + t.Bold(agent) + t.Accented(" →")
-	} else {
-		agent = "  " + agent
+	workload := t.Dim("none in the catalog: add one with k")
+	if ws := m.workloads(); len(ws) > 0 {
+		name := ws[m.workload].Name
+		if f.Focus() == fWorkload {
+			workload = t.Accented("← ") + t.Bold(name) + t.Accented(" →")
+		} else {
+			workload = "  " + name
+		}
 	}
-	lines = append(lines, f.Line(t, "Agent", f.Focus() == fAgent, agent))
+	lines = append(lines, f.Line(t, "Workload", f.Focus() == fWorkload, workload))
 
 	// The checklist gets the rows the rest of the form leaves, scrolled to keep its cursor visible.
+	mixins := m.mixins()
 	tail := m.tailLines()
 	rows := max(avail-2-len(lines)-len(tail), 1)
 	pad := strings.Repeat(" ", f.LabelWidth())
-	if len(m.store.Kits) == 0 {
-		lines = append(lines, f.Line(t, "Kits", f.Focus() == fKits, t.Dim("The catalog is empty. Add kits with k on the profiles list.")))
+	if len(mixins) == 0 {
+		lines = append(lines, f.Line(t, "Mixins", false, t.Dim("No mixins in the catalog.")))
 	}
-	start := max(0, min(m.kitCursor-rows+1, len(m.store.Kits)-rows))
-	for i := start; i < len(m.store.Kits) && i < start+rows; i++ {
-		k := m.store.Kits[i]
+	start := max(0, min(m.kitCursor-rows+1, len(mixins)-rows))
+	for i := start; i < len(mixins) && i < start+rows; i++ {
+		k := mixins[i]
 		box := t.Dim("○")
 		if m.picked[k.ID] {
 			box = t.OK("●")
 		}
 		name := k.Name
-		if f.Focus() == fKits && i == m.kitCursor {
+		if f.Focus() == fMixins && i == m.kitCursor {
 			name = t.Accented(name)
 		}
 		if i == start {
-			lines = append(lines, f.Line(t, "Kits", f.Focus() == fKits, box+" "+name))
+			lines = append(lines, f.Line(t, "Mixins", f.Focus() == fMixins, box+" "+name))
 		} else {
 			lines = append(lines, pad+box+" "+name)
 		}
@@ -335,7 +370,7 @@ func (m Model) tailLines() []string {
 	t := m.th
 	var out []string
 	if len(m.missing) > 0 {
-		out = append(out, "", " "+t.Warn("◐ not in the kit catalog, dropped on save: ")+t.Dim(strings.Join(m.missing, ", ")))
+		out = append(out, "", " "+t.Warn("◐ not in the kit catalog, replaced or dropped on save: ")+t.Dim(strings.Join(m.missing, ", ")))
 	}
 	if !m.adding {
 		out = append(out, "", " "+t.Dim("The name cannot change. To rename, add a new profile."))

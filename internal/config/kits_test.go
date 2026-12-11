@@ -9,9 +9,22 @@ import (
 )
 
 const (
-	py  = "/opt/kits/python"
-	oci = "ghcr.io/org/kit:1"
+	py     = "/opt/kits/python"
+	oci    = "ghcr.io/org/kit:1"
+	claude = "sbx/claude"
+	codex  = "sbx/codex"
 )
+
+// catalog is a store with two workloads and two mixins.
+func catalog(t *testing.T) *Store {
+	t.Helper()
+	s := &Store{}
+	must(t, s.AddKit(Kit{ID: claude, Kind: KindWorkload, Name: "Claude"}))
+	must(t, s.AddKit(Kit{ID: py, Kind: KindMixin, Name: "Python"}))
+	must(t, s.AddKit(Kit{ID: codex, Kind: KindWorkload, Name: "Codex"}))
+	must(t, s.AddKit(Kit{ID: oci, Kind: KindMixin, Name: "Org"}))
+	return s
+}
 
 func TestOldConfigLoadsWithEmptyKitsAndProfiles(t *testing.T) {
 	dir := isolate(t)
@@ -37,10 +50,11 @@ func TestOldConfigLoadsWithEmptyKitsAndProfiles(t *testing.T) {
 func TestKitsAndProfilesRoundTrip(t *testing.T) {
 	isolate(t)
 	s, _ := Open()
-	must(t, s.AddKit(Kit{ID: py, Name: "Python", Description: "uv and ruff"}))
-	must(t, s.AddKit(Kit{ID: oci, Name: "Org"}))
-	must(t, s.AddProfile(Profile{Name: "Web dev", Description: "d", Agent: "claude", Kits: []string{oci, py}}))
-	must(t, s.AddProfile(Profile{Name: "Bare", Agent: "shell"}))
+	must(t, s.AddKit(Kit{ID: claude, Kind: KindWorkload, Name: "Claude"}))
+	must(t, s.AddKit(Kit{ID: py, Kind: KindMixin, Name: "Python", Description: "uv and ruff"}))
+	must(t, s.AddKit(Kit{ID: oci, Kind: KindMixin, Name: "Org"}))
+	must(t, s.AddProfile(Profile{Name: "Web dev", Description: "d", Workload: claude, Mixins: []string{oci, py}}))
+	must(t, s.AddProfile(Profile{Name: "Bare", Workload: claude}))
 
 	again, err := Open()
 	if err != nil {
@@ -50,22 +64,26 @@ func TestKitsAndProfilesRoundTrip(t *testing.T) {
 		t.Fatalf("reload kits=%v profiles=%v", again.Kits, again.Profiles)
 	}
 	p := again.Profiles[0]
-	if p.Name != "Web dev" || p.Agent != "claude" || !slices.Equal(p.Kits, []string{py, oci}) {
-		t.Errorf("profile = %+v (kits should follow catalog order)", p)
+	if p.Name != "Web dev" || p.Workload != claude || !slices.Equal(p.Mixins, []string{py, oci}) {
+		t.Errorf("profile = %+v (mixins should follow catalog order)", p)
 	}
 	b, _ := os.ReadFile(filepath.Join(filepath.Dir(again.path), "config.json"))
-	if !strings.Contains(string(b), `"kits": []`) {
-		t.Errorf("a profile without kits should save kits as []:\n%s", b)
+	for _, want := range []string{`"kind": "workload"`, `"workload": "sbx/claude"`, `"mixins": []`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("config.json missing %s:\n%s", want, b)
+		}
 	}
 }
 
 func TestKitValidation(t *testing.T) {
 	s := &Store{}
-	must(t, s.AddKit(Kit{ID: py, Name: "Python"}))
+	must(t, s.AddKit(Kit{ID: py, Kind: KindMixin, Name: "Python"}))
 	for name, k := range map[string]Kit{
-		"duplicate id": {ID: py, Name: "Other"},
-		"empty id":     {ID: "  ", Name: "x"},
-		"empty name":   {ID: oci, Name: " "},
+		"duplicate id": {ID: py, Kind: KindMixin, Name: "Other"},
+		"empty id":     {ID: "  ", Kind: KindMixin, Name: "x"},
+		"empty name":   {ID: oci, Kind: KindMixin, Name: " "},
+		"no kind":      {ID: oci, Name: "x"},
+		"bad kind":     {ID: oci, Kind: "set", Name: "x"},
 	} {
 		if err := s.AddKit(k); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -74,9 +92,9 @@ func TestKitValidation(t *testing.T) {
 	if len(s.Kits) != 1 {
 		t.Fatalf("rejected kits were stored: %v", s.Kits)
 	}
-	must(t, s.UpdateKit(Kit{ID: py, Name: " Python 3 ", Description: "new"}))
-	if k, _ := s.Kit(py); k.Name != "Python 3" || k.Description != "new" {
-		t.Errorf("update = %+v", k)
+	must(t, s.UpdateKit(Kit{ID: py, Kind: KindWorkload, Name: " Python 3 ", Description: "new"}))
+	if k, _ := s.Kit(py); k.Name != "Python 3" || k.Description != "new" || k.Kind != KindMixin {
+		t.Errorf("update = %+v (the kind must not change)", k)
 	}
 	if err := s.UpdateKit(Kit{ID: "/nope", Name: "x"}); err == nil {
 		t.Error("updating an unknown id should fail")
@@ -87,23 +105,25 @@ func TestKitValidation(t *testing.T) {
 }
 
 func TestProfileValidation(t *testing.T) {
-	s := &Store{}
-	must(t, s.AddKit(Kit{ID: py, Name: "Python"}))
-	must(t, s.AddProfile(Profile{Name: "Web dev", Agent: "claude"}))
+	s := catalog(t)
+	must(t, s.AddProfile(Profile{Name: "Web dev", Workload: claude}))
 	for name, p := range map[string]Profile{
-		"duplicate name":   {Name: "web DEV", Agent: "codex"},
-		"empty name":       {Name: " ", Agent: "claude"},
-		"unknown agent":    {Name: "x", Agent: "gpt"},
-		"unknown kit":      {Name: "x", Agent: "claude", Kits: []string{"/nope"}},
-		"kit listed twice": {Name: "x", Agent: "claude", Kits: []string{py, py}},
+		"duplicate name":     {Name: "web DEV", Workload: codex},
+		"empty name":         {Name: " ", Workload: claude},
+		"no workload":        {Name: "x", Mixins: []string{py}},
+		"mixin as workload":  {Name: "x", Workload: py},
+		"workload as mixin":  {Name: "x", Workload: claude, Mixins: []string{codex}},
+		"unknown workload":   {Name: "x", Workload: "sbx/nope"},
+		"unknown mixin":      {Name: "x", Workload: claude, Mixins: []string{"/nope"}},
+		"mixin listed twice": {Name: "x", Workload: claude, Mixins: []string{py, py}},
 	} {
 		if err := s.AddProfile(p); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	must(t, s.UpdateProfile(Profile{Name: "WEB DEV", Agent: "codex", Kits: []string{py}}))
+	must(t, s.UpdateProfile(Profile{Name: "WEB DEV", Workload: codex, Mixins: []string{py}}))
 	p, ok := s.Profile("web dev")
-	if !ok || p.Name != "Web dev" || p.Agent != "codex" || len(p.Kits) != 1 {
+	if !ok || p.Name != "Web dev" || p.Workload != codex || len(p.Mixins) != 1 {
 		t.Errorf("update = %+v (the stored name keeps its spelling)", p)
 	}
 	must(t, s.RemoveProfile("WEB dev"))
@@ -113,20 +133,22 @@ func TestProfileValidation(t *testing.T) {
 }
 
 func TestRemoveKitInUseIsRefused(t *testing.T) {
-	s := &Store{}
-	must(t, s.AddKit(Kit{ID: py, Name: "Python"}))
-	must(t, s.AddKit(Kit{ID: oci, Name: "Org"}))
-	must(t, s.AddProfile(Profile{Name: "Web dev", Agent: "claude", Kits: []string{py}}))
-	must(t, s.AddProfile(Profile{Name: "Data", Agent: "codex", Kits: []string{py, oci}}))
+	s := catalog(t)
+	must(t, s.AddProfile(Profile{Name: "Web dev", Workload: claude, Mixins: []string{py}}))
+	must(t, s.AddProfile(Profile{Name: "Data", Workload: codex, Mixins: []string{py, oci}}))
 	err := s.RemoveKit(py)
 	if err == nil || !strings.Contains(err.Error(), "Web dev") || !strings.Contains(err.Error(), "Data") {
-		t.Fatalf("err = %v", err)
+		t.Fatalf("mixin in use: err = %v", err)
 	}
-	if len(s.Kits) != 2 {
-		t.Error("refused kit was removed")
+	if err := s.RemoveKit(claude); err == nil || !strings.Contains(err.Error(), "Web dev") {
+		t.Fatalf("workload in use: err = %v", err)
+	}
+	if len(s.Kits) != 4 {
+		t.Error("a refused kit was removed")
 	}
 	must(t, s.RemoveProfile("Data"))
 	must(t, s.RemoveKit(oci))
+	must(t, s.RemoveKit(codex))
 	if _, ok := s.Kit(oci); ok {
 		t.Error("unused kit not removed")
 	}
@@ -135,13 +157,13 @@ func TestRemoveKitInUseIsRefused(t *testing.T) {
 func TestProfileWithMissingKitLoads(t *testing.T) {
 	dir := isolate(t)
 	write(t, filepath.Join(dir, "config.json"), `{"version": 1, "projects": [],
-	  "kits": [{"id": "/k", "name": "K", "description": ""}],
-	  "profiles": [{"name": "P", "description": "", "agent": "claude", "kits": ["/k", "/gone"]}]}`)
+	  "kits": [{"id": "/k", "kind": "mixin", "name": "K", "description": ""}],
+	  "profiles": [{"name": "P", "description": "", "workload": "sbx/gone", "mixins": ["/k", "/gone"]}]}`)
 	s, err := Open()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.MissingKits(s.Profiles[0]); !slices.Equal(got, []string{"/gone"}) {
+	if got := s.MissingKits(s.Profiles[0]); !slices.Equal(got, []string{"sbx/gone", "/gone"}) {
 		t.Errorf("missing = %v", got)
 	}
 }
@@ -151,7 +173,7 @@ func TestFailedSaveLeavesMemoryUnchanged(t *testing.T) {
 	blocker := filepath.Join(dir, "file")
 	write(t, blocker, "x")
 	s := &Store{path: filepath.Join(blocker, "config.json")} // a file where the folder should be
-	if err := s.AddKit(Kit{ID: py, Name: "Python"}); err == nil {
+	if err := s.AddKit(Kit{ID: py, Kind: KindMixin, Name: "Python"}); err == nil {
 		t.Fatal("save should fail")
 	}
 	if len(s.Kits) != 0 {

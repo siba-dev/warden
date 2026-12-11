@@ -130,7 +130,7 @@ func (s *Store) save() error {
 	}
 	f := file{currentVersion, append([]string{}, s.Dirs...), append([]Kit{}, s.Kits...), make([]Profile, len(s.Profiles))}
 	for i, p := range s.Profiles {
-		p.Kits = append([]string{}, p.Kits...)
+		p.Mixins = append([]string{}, p.Mixins...)
 		f.Profiles[i] = p
 	}
 	b, err := json.MarshalIndent(f, "", "  ")

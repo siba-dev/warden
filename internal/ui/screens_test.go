@@ -77,7 +77,22 @@ func typeText(t *testing.T, m Model, s string) Model {
 
 func rendered(m Model) string { return m.View().Content }
 
-func TestAddKitThenProfileThatUsesIt(t *testing.T) {
+// addKit fills the add-kit form on the kits screen: reference, name, and the type
+// (the selector starts on mixin; workload is one step right).
+func addKit(t *testing.T, m Model, ref, name string, workload bool) Model {
+	t.Helper()
+	m = press(t, m, "a")
+	m = typeText(t, m, ref)
+	m = press(t, m, "tab")
+	m = typeText(t, m, name)
+	m = press(t, m, "tab", "tab")
+	if workload {
+		m = press(t, m, "right")
+	}
+	return press(t, m, "enter")
+}
+
+func TestAddKitsThenProfileThatUsesThem(t *testing.T) {
 	kitDir := filepath.Join(t.TempDir(), "py")
 	os.Mkdir(kitDir, 0o755)
 	store := &config.Store{Dirs: []string{"/a"}}
@@ -87,16 +102,19 @@ func TestAddKitThenProfileThatUsesIt(t *testing.T) {
 	if !strings.Contains(rendered(m), "No kits yet") {
 		t.Fatalf("kits empty state missing:\n%s", rendered(m))
 	}
-	m = press(t, m, "a")
-	m = typeText(t, m, kitDir)
-	m = press(t, m, "tab")
-	m = typeText(t, m, "Python tools")
-	m = press(t, m, "enter")
-	if len(store.Kits) != 1 || store.Kits[0].ID != kitDir || store.Kits[0].Name != "Python tools" {
-		t.Fatalf("kit not added: %+v\n%s", store.Kits, rendered(m))
+	m = addKit(t, m, "sbx/claude", "Claude", true)
+	if len(store.Kits) != 1 || store.Kits[0].Kind != config.KindWorkload || store.Kits[0].ID != "sbx/claude" {
+		t.Fatalf("workload not added: %+v\n%s", store.Kits, rendered(m))
+	}
+	if out := rendered(m); !strings.Contains(out, "◐ not verified") || !strings.Contains(out, "Claude · workload") {
+		t.Errorf("a remote workload is added unverified:\n%s", out)
+	}
+	m = addKit(t, m, kitDir, "Python tools", false)
+	if len(store.Kits) != 2 || store.Kits[1].ID != kitDir || store.Kits[1].Kind != config.KindMixin {
+		t.Fatalf("mixin not added: %+v\n%s", store.Kits, rendered(m))
 	}
 	if out := rendered(m); !strings.Contains(out, "✓ verified") {
-		t.Errorf("details should show the kit as verified:\n%s", out)
+		t.Errorf("details should show the local mixin as verified:\n%s", out)
 	}
 
 	m = press(t, m, "esc")
@@ -105,85 +123,75 @@ func TestAddKitThenProfileThatUsesIt(t *testing.T) {
 	}
 	m = press(t, m, "p", "a")
 	m = typeText(t, m, "Web dev")
-	m = press(t, m, "tab", "tab", "right", "tab", "space", "enter") // description, agent → codex, kits, tick
+	m = press(t, m, "tab", "tab", "tab", "space", "enter") // description, workload (Claude), mixins, tick
 	if len(store.Profiles) != 1 {
 		t.Fatalf("profile not added:\n%s", rendered(m))
 	}
 	p := store.Profiles[0]
-	if p.Name != "Web dev" || p.Agent != "codex" || len(p.Kits) != 1 || p.Kits[0] != kitDir {
+	if p.Name != "Web dev" || p.Workload != "sbx/claude" || len(p.Mixins) != 1 || p.Mixins[0] != kitDir {
 		t.Errorf("profile = %+v", p)
 	}
-	if out := rendered(m); !strings.Contains(out, "Python tools") || !strings.Contains(out, "codex") {
-		t.Errorf("details missing agent or kit:\n%s", out)
+	if out := rendered(m); !strings.Contains(out, "Python tools") || !strings.Contains(out, "Claude") {
+		t.Errorf("details missing workload or mixin:\n%s", out)
 	}
 
-	// The kit is in use, so the kit screen refuses to remove it and names the profile.
+	// Both kits are in use, so the kit screen refuses to remove them and names the profile.
 	m = press(t, m, "k", "d")
-	if out := rendered(m); strings.Contains(out, "Remove kit?") || !strings.Contains(out, "Web dev") {
-		t.Errorf("removing a used kit should be refused naming the profile:\n%s", out)
+	if out := rendered(m); strings.Contains(out, "Remove kit?") || !strings.Contains(out, "Web dev (workload)") {
+		t.Errorf("removing the used workload should be refused naming the profile:\n%s", out)
 	}
 }
 
 func TestRejectedKitStaysInForm(t *testing.T) {
 	store := &config.Store{}
-	m := press(t, New(store, sbx.Fake{}), "k", "a")
-	m = typeText(t, m, "https://example.com/kit")
-	m = press(t, m, "tab")
-	m = typeText(t, m, "Bad")
-	m = press(t, m, "enter")
+	m := addKit(t, press(t, New(store, sbx.Fake{}), "k"), "https://example.com/kit", "Bad", false)
 	if len(store.Kits) != 0 || !strings.Contains(rendered(m), "✕") || !strings.Contains(rendered(m), "Add kit") {
 		t.Errorf("an invalid reference should keep the form open with ✕:\n%s", rendered(m))
 	}
 
-	agentDir := t.TempDir()
-	m = press(t, New(store, sbx.Fake{Kits: map[string]sbx.KitInfo{agentDir: {Kind: "sandbox"}}}), "k", "a")
-	m = typeText(t, m, agentDir)
-	m = press(t, m, "tab")
-	m = typeText(t, m, "Agent kit")
-	m = press(t, m, "enter")
-	if len(store.Kits) != 0 || !strings.Contains(rendered(m), "agent kit") {
-		t.Errorf("an agent kit should be refused:\n%s", rendered(m))
+	agentDir, mixinDir := t.TempDir(), t.TempDir()
+	c := sbx.Fake{Kits: map[string]sbx.KitInfo{agentDir: {Kind: "sandbox"}, mixinDir: {Kind: "mixin"}}}
+	m = addKit(t, press(t, New(store, c), "k"), agentDir, "Agent kit", false)
+	if len(store.Kits) != 0 || !strings.Contains(rendered(m), "this is a workload kit, not a mixin") {
+		t.Errorf("a workload kit chosen as mixin should be refused:\n%s", rendered(m))
+	}
+	m = addKit(t, press(t, New(store, c), "k"), mixinDir, "Mixin", true)
+	if len(store.Kits) != 0 || !strings.Contains(rendered(m), "this is a mixin kit, not a workload") {
+		t.Errorf("a mixin chosen as workload should be refused:\n%s", rendered(m))
+	}
+	m = addKit(t, press(t, New(store, c), "k"), agentDir, "Agent kit", true)
+	if len(store.Kits) != 1 || store.Kits[0].Kind != config.KindWorkload || !strings.Contains(rendered(m), "✓ verified") {
+		t.Errorf("a workload kit chosen as workload should be added: %+v\n%s", store.Kits, rendered(m))
 	}
 }
 
-func TestRemoteKitIsAddedUnverified(t *testing.T) {
-	store := &config.Store{}
-	m := press(t, New(store, sbx.Fake{}), "k", "a")
-	m = typeText(t, m, "ghcr.io/org/kit:1")
-	m = press(t, m, "tab")
-	m = typeText(t, m, "Org kit")
-	m = press(t, m, "enter")
-	if len(store.Kits) != 1 || !strings.Contains(rendered(m), "◐ not verified") {
-		t.Errorf("remote kit: %+v\n%s", store.Kits, rendered(m))
-	}
-}
-
-func TestEditKitKeepsID(t *testing.T) {
-	store := &config.Store{Kits: []config.Kit{{ID: "ghcr.io/org/kit:1", Name: "Old"}}}
+func TestEditKitKeepsIDAndKind(t *testing.T) {
+	store := &config.Store{Kits: []config.Kit{{ID: "ghcr.io/org/kit:1", Kind: config.KindWorkload, Name: "Old"}}}
 	m := press(t, New(store, sbx.Fake{}), "k", "e")
 	for range 3 {
 		m = press(t, m, "backspace")
 	}
 	m = typeText(t, m, "New")
-	m = press(t, m, "enter")
-	if k := store.Kits[0]; k.Name != "New" || k.ID != "ghcr.io/org/kit:1" {
+	m = press(t, m, "tab", "tab", "right", "enter") // there is no type selector to move
+	if k := store.Kits[0]; k.Name != "New" || k.ID != "ghcr.io/org/kit:1" || k.Kind != config.KindWorkload {
 		t.Errorf("edit = %+v", k)
 	}
 }
 
 func TestDeleteDialogs(t *testing.T) {
 	store := &config.Store{
-		Kits:     []config.Kit{{ID: "ghcr.io/a/a:1", Name: "A"}, {ID: "ghcr.io/b/b:1", Name: "B"}},
-		Profiles: []config.Profile{{Name: "P", Agent: "claude"}, {Name: "Q", Agent: "shell"}},
+		Kits: []config.Kit{{ID: "ghcr.io/a/a:1", Kind: config.KindMixin, Name: "A"}, {ID: "ghcr.io/b/b:1", Kind: config.KindMixin, Name: "B"},
+			{ID: "sbx/claude", Kind: config.KindWorkload, Name: "Claude"}},
+		Profiles: []config.Profile{{Name: "P", Workload: "sbx/claude"}, {Name: "Q", Workload: "sbx/claude"}},
 	}
 	m := press(t, New(store, sbx.Fake{}), "k", "d")
 	if !strings.Contains(rendered(m), "Remove kit?") {
 		t.Fatalf("no dialog:\n%s", rendered(m))
 	}
-	if m = press(t, m, "enter"); len(store.Kits) != 2 {
+	if m = press(t, m, "enter"); len(store.Kits) != 3 {
 		t.Error("enter on the default (keep) removed the kit")
 	}
-	if m = press(t, m, "d", "right", "enter"); len(store.Kits) != 1 || store.Kits[0].Name != "B" {
+	if m = press(t, m, "d", "right", "enter"); len(store.Kits) != 2 || store.Kits[0].Name != "B" {
 		t.Errorf("right then enter should remove A: %+v", store.Kits)
 	}
 
@@ -197,32 +205,47 @@ func TestDeleteDialogs(t *testing.T) {
 }
 
 func TestProfilesEmptyStates(t *testing.T) {
-	m := press(t, New(&config.Store{}, sbx.Fake{}), "p")
-	if out := rendered(m); !strings.Contains(out, "Add a kit first") {
-		t.Errorf("no kits: want the add-a-kit-first prompt:\n%s", out)
+	for name, s := range map[string]*config.Store{
+		"no kits":     {},
+		"mixins only": {Kits: []config.Kit{{ID: "x/y", Kind: config.KindMixin, Name: "Y"}}},
+	} {
+		m := press(t, New(s, sbx.Fake{}), "p")
+		if out := rendered(m); !strings.Contains(out, "Add a workload kit first") {
+			t.Errorf("%s: want the add-a-workload-first prompt:\n%s", name, out)
+		}
+		if m = press(t, m, "a"); m.sub == nil || strings.Contains(rendered(m), "Add profile") {
+			t.Errorf("%s: a must not open the form without a workload kit:\n%s", name, rendered(m))
+		}
 	}
-	if m = press(t, m, "k"); !strings.Contains(rendered(m), "No kits yet") {
+	m := press(t, New(&config.Store{}, sbx.Fake{}), "p", "k")
+	if !strings.Contains(rendered(m), "No kits yet") {
 		t.Errorf("k should open the kit catalog:\n%s", rendered(m))
 	}
-	m = press(t, New(&config.Store{Kits: []config.Kit{{ID: "x/y", Name: "Y"}}}, sbx.Fake{}), "p")
-	if out := rendered(m); strings.Contains(out, "Add a kit first") || !strings.Contains(out, "create your first profile") {
-		t.Errorf("with kits: want the first-profile prompt:\n%s", out)
+	m = press(t, New(&config.Store{Kits: []config.Kit{{ID: "sbx/claude", Kind: config.KindWorkload, Name: "Claude"}}}, sbx.Fake{}), "p")
+	if out := rendered(m); strings.Contains(out, "workload kit first") || !strings.Contains(out, "create your first profile") {
+		t.Errorf("with a workload: want the first-profile prompt:\n%s", out)
+	}
+	if m = press(t, m, "a"); !strings.Contains(rendered(m), "No mixins in the catalog") {
+		t.Errorf("the form should say there are no mixins:\n%s", rendered(m))
 	}
 }
 
-func TestProfileWithMissingKitShowsWarning(t *testing.T) {
-	store := &config.Store{Profiles: []config.Profile{{Name: "P", Agent: "claude", Kits: []string{"/gone"}}}}
+func TestProfileWithMissingKitsShowsWarning(t *testing.T) {
+	store := &config.Store{
+		Kits:     []config.Kit{{ID: "sbx/codex", Kind: config.KindWorkload, Name: "Codex"}},
+		Profiles: []config.Profile{{Name: "P", Workload: "sbx/gone", Mixins: []string{"/gone"}}},
+	}
 	m := press(t, New(store, sbx.Fake{}), "p")
-	if out := rendered(m); !strings.Contains(out, "/gone is not in the kit catalog") {
+	if out := rendered(m); !strings.Contains(out, "sbx/gone is not in the kit catalog") || !strings.Contains(out, "/gone is not in the kit catalog") {
 		t.Errorf("details should warn:\n%s", out)
 	}
 	m = press(t, m, "e")
-	if out := rendered(m); !strings.Contains(out, "dropped on save") {
+	if out := rendered(m); !strings.Contains(out, "replaced or dropped on save") {
 		t.Errorf("form should warn:\n%s", out)
 	}
 	m = press(t, m, "enter")
-	if len(store.Profiles[0].Kits) != 0 {
-		t.Errorf("saving should drop the missing kit: %+v", store.Profiles[0])
+	if p := store.Profiles[0]; p.Workload != "sbx/codex" || len(p.Mixins) != 0 {
+		t.Errorf("saving should take the chosen workload and drop the missing mixin: %+v", p)
 	}
 }
 
@@ -230,19 +253,21 @@ func TestProfileWithMissingKitShowsWarning(t *testing.T) {
 func TestNewScreensFit(t *testing.T) {
 	full := &config.Store{
 		Dirs: []string{"/a"},
-		Kits: []config.Kit{{ID: "/opt/kits/python-with-a-rather-long-directory-name", Name: "Python tools", Description: "uv, ruff and pytest"},
-			{ID: "ghcr.io/org/kit:1", Name: "Org"}, {ID: "x/y", Name: "Y"}, {ID: "x/z", Name: "Z"}},
-		Profiles: []config.Profile{{Name: "Web dev", Description: "front end", Agent: "claude", Kits: []string{"ghcr.io/org/kit:1", "/gone"}}},
+		Kits: []config.Kit{{ID: "/opt/kits/python-with-a-rather-long-directory-name", Kind: config.KindMixin, Name: "Python tools", Description: "uv, ruff and pytest"},
+			{ID: "ghcr.io/org/kit:1", Kind: config.KindMixin, Name: "Org"}, {ID: "sbx/claude", Kind: config.KindWorkload, Name: "Claude"},
+			{ID: "x/y", Kind: config.KindMixin, Name: "Y"}, {ID: "x/z", Kind: config.KindMixin, Name: "Z"}, {ID: "x/broken", Name: "No kind"}},
+		Profiles: []config.Profile{{Name: "Web dev", Description: "front end", Workload: "sbx/claude", Mixins: []string{"ghcr.io/org/kit:1", "/gone"}}},
 	}
 	steps := map[string][]string{
-		"kits": {"k"}, "kit add": {"k", "a"}, "kit edit": {"k", "e"}, "kit remove": {"k", "down", "d"},
-		"profiles": {"p"}, "profile add": {"p", "a"}, "profile kits": {"p", "a", "tab", "tab", "tab"}, "profile edit": {"p", "e"},
-		"profile remove": {"p", "d"},
+		"kits": {"k"}, "kit add": {"k", "a"}, "kit add type": {"k", "a", "tab", "tab", "tab"}, "kit edit": {"k", "e"},
+		"kit remove": {"k", "down", "d"}, "kit without kind": {"k", "down", "down", "down", "down", "down"},
+		"profiles": {"p"}, "profile add": {"p", "a"}, "profile workload": {"p", "a", "tab", "tab"},
+		"profile mixins": {"p", "a", "tab", "tab", "tab"}, "profile edit": {"p", "e"}, "profile remove": {"p", "d"},
 	}
 	for _, hw := range [][2]int{{24, 80}, {40, 120}, {12, 60}} {
 		for name, keys := range steps {
 			for _, s := range []*config.Store{full, {}} {
-				if s != full && (strings.Contains(name, "edit") || strings.Contains(name, "remove")) {
+				if s != full && (strings.Contains(name, "edit") || strings.Contains(name, "remove") || strings.Contains(name, "kind")) {
 					continue
 				}
 				m := New(s, sbx.Fake{})
