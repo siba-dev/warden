@@ -1,0 +1,2 @@
+error: kit path ./nope does not exist
+  try: sbx kit inspect --help

@@ -5,7 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/siba-dev/warden/internal/projects"
+	"github.com/siba-dev/warden/internal/config"
 	"github.com/siba-dev/warden/internal/sbx"
 	"github.com/siba-dev/warden/internal/ui/dirpicker"
 )
@@ -13,7 +13,7 @@ import (
 var ctrlC = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 
 func TestCtrlCNeedsTwoPressesOnEveryScreen(t *testing.T) {
-	store := &projects.Store{Dirs: []string{"/a"}}
+	store := &config.Store{Dirs: []string{"/a"}}
 	picker := dirpicker.New(t.TempDir())
 	screens := map[string]Model{
 		"home":    New(store, sbx.Fake{}),
@@ -34,7 +34,7 @@ func TestCtrlCNeedsTwoPressesOnEveryScreen(t *testing.T) {
 }
 
 func TestCtrlCDisarmsAfterTimeout(t *testing.T) {
-	m := New(&projects.Store{}, sbx.Fake{})
+	m := New(&config.Store{}, sbx.Fake{})
 	armed, _ := m.key(ctrlC)
 	id := armed.(Model).quitArm
 
@@ -55,7 +55,7 @@ func TestCtrlCDisarmsAfterTimeout(t *testing.T) {
 func TestRemoveDialogArrowsAndEnter(t *testing.T) {
 	press := func(m Model, k tea.KeyPressMsg) Model { n, _ := m.key(k); return n.(Model) }
 	open := func() Model {
-		return press(New(&projects.Store{Dirs: []string{"/a", "/b"}}, sbx.Fake{}), tea.KeyPressMsg{Code: 'd'})
+		return press(New(&config.Store{Dirs: []string{"/a", "/b"}}, sbx.Fake{}), tea.KeyPressMsg{Code: 'd'})
 	}
 
 	m := open()

@@ -1,5 +1,5 @@
-// Package projects persists the list of host directories warden manages.
-package projects
+// Package config persists warden's settings (config.json): projects, kits and profiles.
+package config
 
 import (
 	"encoding/json"
@@ -12,8 +12,10 @@ import (
 )
 
 type Store struct {
-	path string
-	Dirs []string
+	path     string
+	Dirs     []string
+	Kits     []Kit     // the kit catalog, in the order the user added them
+	Profiles []Profile // saved agent + kits combinations
 }
 
 // Tilde shortens a path under the home directory to ~/...
@@ -52,8 +54,10 @@ const (
 
 // file is the on-disk format of config.json. All of warden's settings live here.
 type file struct {
-	Version  int      `json:"version"`
-	Projects []string `json:"projects"`
+	Version  int       `json:"version"`
+	Projects []string  `json:"projects"`
+	Kits     []Kit     `json:"kits"`
+	Profiles []Profile `json:"profiles"`
 }
 
 // Open loads the settings from the user config dir. A missing file means a fresh start,
@@ -74,7 +78,7 @@ func Open() (*Store, error) {
 		if f.Version > currentVersion {
 			return nil, fmt.Errorf("%s is version %d but this warden only reads up to %d: update warden", s.path, f.Version, currentVersion)
 		}
-		s.Dirs = f.Projects
+		s.Dirs, s.Kits, s.Profiles = f.Projects, f.Kits, f.Profiles
 		return s, nil
 	case errors.Is(err, os.ErrNotExist):
 		return s, s.migrateLegacy(filepath.Join(dir, legacyName))
@@ -124,7 +128,12 @@ func (s *Store) save() error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o755); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(file{currentVersion, append([]string{}, s.Dirs...)}, "", "  ")
+	f := file{currentVersion, append([]string{}, s.Dirs...), append([]Kit{}, s.Kits...), make([]Profile, len(s.Profiles))}
+	for i, p := range s.Profiles {
+		p.Mixins = append([]string{}, p.Mixins...)
+		f.Profiles[i] = p
+	}
+	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
 	}

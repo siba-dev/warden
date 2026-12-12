@@ -5,8 +5,8 @@ import (
 )
 
 // Keys is the chooser's key help, shown on the app's bottom line.
-func Keys(t theme.Theme) string {
-	return t.Keys([2]string{"space", "choose"}, [2]string{"→", "open"}, [2]string{"←", "up"}, [2]string{".", "hidden"}, [2]string{"esc", "cancel"})
+func Keys() [][2]string {
+	return [][2]string{[2]string{"space", "choose"}, [2]string{"→", "open"}, [2]string{"←", "up"}, [2]string{".", "hidden"}, [2]string{"esc", "cancel"}}
 }
 
 // View draws the chooser in a frame inner cells wide, padded to m.height body rows.

@@ -1,4 +1,4 @@
-package projects
+package config
 
 import (
 	"os"

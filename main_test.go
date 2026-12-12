@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/siba-dev/warden/internal/projects"
+	"github.com/siba-dev/warden/internal/config"
 	"os"
 	"strings"
 	"testing"
@@ -12,7 +12,7 @@ func TestHelpFlags(t *testing.T) {
 	for _, k := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
 		t.Setenv(k, home)
 	}
-	dir, _ := projects.ConfigDir()
+	dir, _ := config.ConfigDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

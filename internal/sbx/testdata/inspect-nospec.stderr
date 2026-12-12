@@ -1,0 +1,2 @@
+error: artifact: spec.yaml (or spec.yml) is required: open /home/me/kits/empty/spec.yml: no such file or directory
+  try: sbx kit inspect --help

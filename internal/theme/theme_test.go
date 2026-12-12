@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestFrameLinesAreEqualWidth(t *testing.T) {
@@ -15,5 +16,25 @@ func TestFrameLinesAreEqualWidth(t *testing.T) {
 		if w := lipgloss.Width(l); w != 32 {
 			t.Errorf("line %d width %d, want 32: %q", i, w, l)
 		}
+	}
+}
+
+func TestFooterFitsWidth(t *testing.T) {
+	th := New(true)
+	pairs := [][2]string{{"↑↓", "move"}, {"a", "add"}, {"d", "remove"}, {"r", "refresh"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
+	for _, w := range []int{60, 80, 120} {
+		above, keys := th.Footer(w, th.Err("✕ kit is used by profiles Web dev, Data: remove it there first"), pairs...)
+		if lipgloss.Width(keys) > w || lipgloss.Width(above) > w {
+			t.Errorf("w=%d: too wide: %d / %d", w, lipgloss.Width(keys), lipgloss.Width(above))
+		}
+		if plain := ansi.Strip(keys); !strings.Contains(plain, "quit") {
+			t.Errorf("w=%d: last key dropped: %q", w, plain)
+		}
+		if plain := ansi.Strip(above + keys); !strings.Contains(plain, "used by") {
+			t.Errorf("w=%d: status lost", w)
+		}
+	}
+	if above, keys := th.Footer(120, "ok", [2]string{"q", "quit"}); above != "" || !strings.HasSuffix(ansi.Strip(keys), "   ok") {
+		t.Errorf("a short status goes beside the keys: %q %q", above, keys)
 	}
 }
