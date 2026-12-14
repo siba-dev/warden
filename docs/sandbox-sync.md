@@ -66,7 +66,7 @@ Proposal: the name, with kit matching as a hint for sandboxes that do not follow
 
 ## Steps
 
-1. Run `scripts/sbx-probe.sh` and settle the **to verify** points.
+1. Run `scripts/sbx-probe.sh scripts/probe-kit warden-probe` (after `sbx create --name warden-probe claude . --kit ./scripts/probe-kit`) and settle the **to verify** points. `scripts/probe-kit` is a minimal v3 mixin made for this.
 2. `internal/sbx`: `Inspect`, `Templates`, and `InspectKit` returning `sandbox.image`; the trace from a sandbox to its kits' identities. Pure parsing, tested with testdata.
 3. Create from a profile with the naming scheme.
 4. Badges in the Details pane.

@@ -3,16 +3,20 @@
 #
 # Usage: scripts/sbx-probe.sh KIT_DIR [SANDBOX] [REMOTE_KIT]
 #
-#   KIT_DIR     a local mixin kit directory (it is copied; the original is never changed)
+#   KIT_DIR     a local mixin kit directory (it is copied; the original is never changed),
+#               for example scripts/probe-kit
 #   SANDBOX     optional: a sandbox that uses that kit; its kit images are traced back to source tags
 #   REMOTE_KIT  optional: a registry kit to look for a digest in (default: sbx/claude)
+#
+# For step 4, create a sandbox with that kit first:
+#   sbx create --name warden-probe claude . --kit ./scripts/probe-kit
 #
 # Needs sbx (signed in, daemon running) and jq. Running it may add sbx-kit-src images to
 # sbx's local store (see `sbx template ls`); `sbx template prune` removes unused ones.
 set -euo pipefail
 
 if [ $# -lt 1 ]; then
-	sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,/^set /p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'
 	exit 2
 fi
 kit_dir=$1
@@ -78,7 +82,9 @@ added=$(image_of "$copy")
 if [ -n "$added" ] && [ "$added" != "$orig" ]; then ok "adding a file changes the tag: $added"; else bad "adding a file kept the tag"; fi
 rm "$copy/warden-probe.txt"
 
-some=$(find "$copy" -type f ! -name 'spec.yaml' | head -n 1)
+# Prefer a content file over the descriptor or the Dockerfile, so the check covers files sbx only copies.
+some=$(find "$copy" -type f ! -name '*.yaml' ! -name '*.yml' ! -name '*.dockerfile' | sort | head -n 1)
+[ -n "$some" ] || some=$(find "$copy" -type f ! -name 'spec.yaml' | sort | head -n 1)
 if [ -n "$some" ]; then
 	echo "# warden probe" >>"$some"
 	edited=$(image_of "$copy")

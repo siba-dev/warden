@@ -1,0 +1,15 @@
+# syntax=docker/sandbox-kit:3
+# A minimal v3 mixin for scripts/sbx-probe.sh: one small script and one line of
+# agent guidance. Edit bin/probe-kit to see whether sbx picks up a changed kit.
+schemaVersion: "3"
+kind: mixin
+displayName: Warden probe kit
+description: Adds a probe-kit command that prints its version
+version: "1.0.0"
+provides: ["probe-kit@1.0.0"]
+
+capabilities:
+  - type: com.docker.sandbox/agent-context@2
+    optional: true
+    config:
+      content: Run probe-kit to print which version of the warden probe kit is installed.
