@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "3",
+  "kind": "workload",
+  "name": "claude",
+  "version": "1.0.0",
+  "sandbox": {
+    "image": "docker.io/sbx/claude@sha256:cf5c935feb40b054392a6ff5855e83250cf229a539cd5c1cb2618743ed2f2522"
+  }
+}

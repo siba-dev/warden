@@ -86,4 +86,4 @@ One PR per step; each keeps CI green on Linux, macOS and Windows and updates the
 2. One sandbox per project and profile, or several?
 3. Updating a running sandbox: stop it automatically once confirmed?
 4. Deleting a profile that sandboxes use: block it like kits, or allow it and mark the sandboxes `profile removed`?
-5. Which field of `sbx kit inspect sbx/claude --json` holds the digest? So far a `sha256:` was only found somewhere in the output.
+5. ~~Which field of `sbx kit inspect sbx/claude --json` holds the digest?~~ Answered: `sandbox.image` is the reference pinned by digest (`docker.io/sbx/claude@sha256:cf5c…`), the same form `sbx inspect` pins in `kits`. The registry kit's `-kit-N` image has that digest too.

@@ -1,13 +1,11 @@
 package sbx
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -98,20 +96,11 @@ type KitInfo struct {
 // InspectKit runs `sbx kit inspect --offline` on a local directory or ZIP. Offline, it needs neither
 // the sbx daemon nor a login, but it accepts only local references.
 func (Exec) InspectKit(ctx context.Context, ref string) (KitInfo, error) {
-	path, err := exec.LookPath("sbx")
+	out, err := run(ctx, cleanKitErr, "kit", "inspect", ref, "--format", "json", "--offline")
 	if err != nil {
-		return KitInfo{}, ErrNotInstalled
+		return KitInfo{}, err
 	}
-	cmd := exec.CommandContext(ctx, path, "--no-input", "kit", "inspect", ref, "--format", "json", "--offline")
-	var out, errb bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errb
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return KitInfo{}, fmt.Errorf("sbx kit inspect: %w", ctx.Err())
-		}
-		return KitInfo{}, errors.New(cleanKitErr(errb.String(), err))
-	}
-	return parseKit(out.Bytes())
+	return parseKit(out)
 }
 
 func parseKit(b []byte) (KitInfo, error) {

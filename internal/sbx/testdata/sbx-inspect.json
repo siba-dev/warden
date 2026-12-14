@@ -1,0 +1,11 @@
+{
+  "name": "warden-try",
+  "image": "sandbox-kit-assembled:0b93ad1254685ade",
+  "kits": [
+    "docker.io/sbx/claude@sha256:cf5c935feb40b054392a6ff5855e83250cf229a539cd5c1cb2618743ed2f2522",
+    "/var/home/siba/IdeaProjects/siba-dev/warden/example-kit"
+  ],
+  "workspaces": [
+    "/var/home/siba/IdeaProjects/siba-dev/warden"
+  ]
+}

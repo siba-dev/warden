@@ -31,6 +31,9 @@ type Sandbox struct {
 type Client interface {
 	List(ctx context.Context) ([]Sandbox, error)
 	InspectKit(ctx context.Context, ref string) (KitInfo, error)
+	Inspect(ctx context.Context, name string) (Inspect, error)
+	Templates(ctx context.Context) ([]Template, error)
+	KitImage(ctx context.Context, ref string) (KitImage, error)
 }
 
 // ErrNotInstalled means no `sbx` binary is on PATH.
@@ -40,21 +43,30 @@ var ErrNotInstalled = errors.New("sbx is not installed (not found on PATH)")
 type Exec struct{}
 
 func (Exec) List(ctx context.Context) ([]Sandbox, error) {
+	out, err := run(ctx, cleanErr, "ls", "--json")
+	if err != nil {
+		return nil, err
+	}
+	return parse(out)
+}
+
+// run runs `sbx --no-input ARGS...` without a shell and returns its stdout. --no-input: never
+// prompt, so a missing login fails fast instead of hanging the UI. clean turns stderr into the error.
+func run(ctx context.Context, clean func(string, error) string, args ...string) ([]byte, error) {
 	path, err := exec.LookPath("sbx")
 	if err != nil {
 		return nil, ErrNotInstalled
 	}
-	// --no-input: never prompt, so a missing login fails fast instead of hanging the UI.
-	cmd := exec.CommandContext(ctx, path, "--no-input", "ls", "--json")
+	cmd := exec.CommandContext(ctx, path, append([]string{"--no-input"}, args...)...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return nil, fmt.Errorf("sbx ls: %w", ctx.Err())
+			return nil, fmt.Errorf("sbx %s: %w", args[0], ctx.Err())
 		}
-		return nil, errors.New(cleanErr(errb.String(), err))
+		return nil, errors.New(clean(errb.String(), err))
 	}
-	return parse(out.Bytes())
+	return out.Bytes(), nil
 }
 
 func parse(b []byte) ([]Sandbox, error) {
@@ -88,11 +100,16 @@ func cleanErr(stderr string, fallback error) string {
 }
 
 // Fake is a Client with canned data, for tests. Kits maps a local kit path to what inspecting it
-// returns; a path not in it does not load.
+// offline returns; a path not in it does not load. Inspected maps a sandbox name to its
+// `sbx inspect`, KitImages a kit reference to its online `kit inspect`, and TemplateList is
+// `sbx template ls`. A name or reference that is not in a map is an error.
 type Fake struct {
-	Sandboxes []Sandbox
-	Err       error
-	Kits      map[string]KitInfo
+	Sandboxes    []Sandbox
+	Err          error
+	Kits         map[string]KitInfo
+	Inspected    map[string]Inspect
+	TemplateList []Template
+	KitImages    map[string]KitImage
 }
 
 func (f Fake) List(context.Context) ([]Sandbox, error) { return f.Sandboxes, f.Err }
@@ -103,5 +120,29 @@ func (f Fake) InspectKit(_ context.Context, ref string) (KitInfo, error) {
 		return k, errors.New("spec.yaml (or spec.yml) is required")
 	}
 	k.Kind = normKind(k.Kind)
+	return k, nil
+}
+
+func (f Fake) Inspect(_ context.Context, name string) (Inspect, error) {
+	if f.Err != nil {
+		return Inspect{}, f.Err
+	}
+	in, ok := f.Inspected[name]
+	if !ok {
+		return in, fmt.Errorf("sandbox %q not found", name)
+	}
+	return in, nil
+}
+
+func (f Fake) Templates(context.Context) ([]Template, error) { return f.TemplateList, f.Err }
+
+func (f Fake) KitImage(_ context.Context, ref string) (KitImage, error) {
+	if f.Err != nil {
+		return KitImage{}, f.Err
+	}
+	k, ok := f.KitImages[ref]
+	if !ok {
+		return k, fmt.Errorf("kit %s not found", ref)
+	}
 	return k, nil
 }
