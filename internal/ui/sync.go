@@ -72,6 +72,7 @@ func syncStatus(ctx context.Context, c sbx.Client, name string, p config.Profile
 	if in.Templates, err = c.Templates(ctx); err != nil {
 		return kitsync.Status{State: kitsync.Unknown, Reason: "sbx template ls: " + err.Error()}
 	}
+	in.Refs = ins.Kits
 	in.Applied, in.AppliedErr = sbx.AppliedKits(ins, in.Templates)
 	return kitsync.Check(in)
 }

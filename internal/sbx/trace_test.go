@@ -88,21 +88,21 @@ func TestAppliedKits(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []AppliedKit{
-		{Index: 0, Ref: in.Kits[0], Digest: digestOf(t, ts, "0b93ad1254685ade-kit-0")},
-		{Index: 1, Ref: in.Kits[1], Digest: digestOf(t, ts, "0b93ad1254685ade-kit-1"),
+		{Index: 0, Digest: digestOf(t, ts, "0b93ad1254685ade-kit-0")},
+		{Index: 1, Digest: digestOf(t, ts, "0b93ad1254685ade-kit-1"),
 			SourceTags: []string{"example-kit-1b7d02c3e9aa", "example-kit-9eb78e1eae6a"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
 	}
-	if p := got[0].Pinned(); !strings.HasPrefix(p, "sha256:cf5c") || len(p) != 71 {
+	if p := Pinned(in.Kits[0]); !strings.HasPrefix(p, "sha256:cf5c") || len(p) != 71 {
 		t.Errorf("pinned = %q", p)
 	}
 	// A registry kit's -kit-N image is the pinned image itself.
-	if got[0].Digest != got[0].Pinned() {
-		t.Errorf("kit-0 digest %s, pinned %s", got[0].Digest, got[0].Pinned())
+	if got[0].Digest != Pinned(in.Kits[0]) {
+		t.Errorf("kit-0 digest %s, pinned %s", got[0].Digest, Pinned(in.Kits[0]))
 	}
-	if p := got[1].Pinned(); p != "" {
+	if p := Pinned(in.Kits[1]); p != "" {
 		t.Errorf("a local kit is not pinned: %q", p)
 	}
 }
@@ -112,7 +112,7 @@ func TestAppliedKitsWithName(t *testing.T) {
 	in, ts := fixtures(t)
 	in.Kits[1] = "example-kit"
 	got, err := AppliedKits(in, ts)
-	if err != nil || got[1].Ref != in.Kits[1] || len(got[1].SourceTags) != 2 {
+	if err != nil || len(got[1].SourceTags) != 2 {
 		t.Errorf("got %+v, %v", got, err)
 	}
 }
@@ -160,8 +160,8 @@ func TestCurrentDigest(t *testing.T) {
 		}
 	}
 
-	reg := KitImage{Image: in.Kits[0], Digest: applied[0].Pinned()}
-	if got, ok := CurrentDigest(reg, ts); !ok || got != applied[0].Pinned() {
+	reg := KitImage{Image: in.Kits[0], Digest: Pinned(in.Kits[0])}
+	if got, ok := CurrentDigest(reg, ts); !ok || got != Pinned(in.Kits[0]) {
 		t.Errorf("registry = %q, %v", got, ok)
 	}
 	if got, ok := CurrentDigest(KitImage{Image: "x:y"}, ts); ok || got != "" {
