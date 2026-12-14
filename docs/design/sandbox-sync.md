@@ -1,6 +1,6 @@
 # Design: sandboxes from profiles, kept in sync
 
-Status: proposal. It relies on undocumented `sbx` behaviour, checked by hand on sbx v0.55.0 and v0.56.0 (below); re-check it after an `sbx` upgrade.
+Status: proposal. The decisions behind it are in [0002](../decisions/0002-sandbox-sync-without-state.md). It relies on undocumented `sbx` behaviour, checked by hand on sbx v0.55.0 and v0.56.0 (below); re-check it after an `sbx` upgrade.
 
 ## Goal
 

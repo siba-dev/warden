@@ -1,0 +1,37 @@
+# Development
+
+Requires Go 1.27 (pinned in `mise.toml`).
+
+```
+go run .                                        # run the TUI (needs a real terminal)
+go test ./...                                   # tests
+GOOS=windows GOARCH=amd64 go build -o warden.exe .   # cross-compile (also darwin/arm64, linux/amd64)
+```
+
+CI (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`. It checks `gofmt`, `go vet` and that `go.mod` is tidy, runs the tests on Linux, macOS and Windows (plus `-race` on Linux), and cross-compiles for linux, darwin and windows on amd64 and arm64. Dependabot (`.github/dependabot.yml`) opens weekly PRs for Go modules (minor and patch updates grouped into one) and for the GitHub Actions the workflow uses. It does not update the Go version in `go.mod` and `mise.toml`; bump both together by hand.
+
+Built on Bubble Tea v2, Bubbles v2 and Lip Gloss v2 (`charm.land/.../v2`). Use the v2 import paths, since the `github.com/charmbracelet/...` ones are deprecated.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `main.go` | Command handling (`warden`, `warden reset`) and styled CLI output |
+| `internal/sbx/` | The `sbx` client (an interface, the real runner for `sbx ls` and `sbx kit inspect`, a fake for tests), matching sandboxes to project directories, and classifying and checking kit references |
+| `internal/config/` | The settings file (`config.json`): projects, the kit catalog and profiles; load, save, validate, migrate, reset |
+| `internal/theme/` | Colours (light and dark) and shared drawing helpers: frames, lists and panes, selected row, key chips and footer, gradient mark |
+| `internal/ui/` | The root Bubble Tea model, the home (projects) screen and the switch to sub-screens |
+| `internal/ui/dirpicker/` | The directory chooser |
+| `internal/ui/kits/` | The kit catalog screen |
+| `internal/ui/profiles/` | The profiles screen |
+| `internal/ui/form/` | Labelled text fields with tab focus, used by the kit and profile forms |
+| `docs/` | Developer docs: this file, decision records, design docs and the roadmap (see [docs/README.md](README.md)) |
+
+## Design
+
+The look is "rich and layered" in a warm earthy palette: titled rounded frames, a tinted selected row, key chips and a gradient title chip and mark. It needs true colour for the gradient; it uses only standard Unicode glyphs (no Nerd Fonts).
+
+- All colours live in `internal/theme`; screens never contain hex values.
+- Warden asks the terminal for its background colour at start and picks the light or dark variant.
+- Every screen fills the terminal height, with the title on top and key help pinned to the bottom. Key help that is too wide drops its "move" hint, and a status that does not fit beside it goes on the row above.
+- Frames pad or truncate every line to a fixed width, and a test (`internal/theme`) checks that borders cannot misalign. Avoid emoji and other double-width glyphs.
