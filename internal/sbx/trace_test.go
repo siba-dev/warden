@@ -46,8 +46,8 @@ func digestOf(t *testing.T, ts []Template, tag string) string {
 
 func TestParseInspect(t *testing.T) {
 	in, ts := fixtures(t)
-	if in.Name != "claude-warden" || in.Image != "sandbox-kit-assembled:137f2c08810d13b8" ||
-		len(in.Kits) != 2 || in.Kits[1] != "example-kit" || len(in.Workspaces) != 1 {
+	if in.Name != "warden-try" || in.Image != "sandbox-kit-assembled:0b93ad1254685ade" ||
+		len(in.Kits) != 2 || !strings.HasSuffix(in.Kits[1], "/example-kit") || len(in.Workspaces) != 1 {
 		t.Errorf("inspect = %+v", in)
 	}
 	if len(ts) != 7 || ts[0].Repository != "docker.io/library/sandbox-kit-assembled" || !strings.HasPrefix(ts[0].Digest, "sha256:") {
@@ -66,22 +66,15 @@ func TestParseInspect(t *testing.T) {
 
 func TestParseKitImage(t *testing.T) {
 	local, err := parseKitImage(readTestdata(t, "sbx-kit-inspect-local.json"))
-	if err != nil || local.Image != "sbx-kit-src:example-kit-0425026fb446" || local.Digest != "" || !local.Local() {
+	if err != nil || local.Image != "sbx-kit-src:example-kit-9eb78e1eae6a" || local.Digest != "" || !local.Local() {
 		t.Errorf("local = %+v, %v", local, err)
 	}
 	reg, err := parseKitImage(readTestdata(t, "sbx-kit-inspect-registry.json"))
 	if err != nil || reg.Local() || !strings.HasPrefix(reg.Digest, "sha256:cf5c") {
 		t.Errorf("registry = %+v, %v", reg, err)
 	}
-	// Two different digests: which is the kit's is not known, so none is taken.
-	two := `{"a":"sha256:` + strings.Repeat("1", 64) + `","b":"sha256:` + strings.Repeat("2", 64) + `"}`
-	if k, err := parseKitImage([]byte(two)); err != nil || k.Digest != "" {
-		t.Errorf("two digests = %+v, %v", k, err)
-	}
-	// The same digest twice is still one.
-	same := `{"a":"sha256:` + strings.Repeat("1", 64) + `","b":"x@sha256:` + strings.Repeat("1", 64) + `"}`
-	if k, _ := parseKitImage([]byte(same)); k.Digest != "sha256:"+strings.Repeat("1", 64) {
-		t.Errorf("same digest twice = %+v", k)
+	if k, err := parseKitImage([]byte(`{"sandbox":{"image":"docker.io/sbx/claude:latest"}}`)); err != nil || k.Digest != "" {
+		t.Errorf("unpinned = %+v, %v", k, err)
 	}
 	if _, err := parseKitImage([]byte("[")); err == nil {
 		t.Error("garbage should error")
@@ -95,9 +88,9 @@ func TestAppliedKits(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []AppliedKit{
-		{Index: 0, Ref: in.Kits[0], Digest: digestOf(t, ts, "137f2c08810d13b8-kit-0")},
-		{Index: 1, Ref: "example-kit", Digest: digestOf(t, ts, "137f2c08810d13b8-kit-1"),
-			SourceTags: []string{"example-kit-0425026fb446", "example-kit-1b7d02c3e9aa"}},
+		{Index: 0, Ref: in.Kits[0], Digest: digestOf(t, ts, "0b93ad1254685ade-kit-0")},
+		{Index: 1, Ref: in.Kits[1], Digest: digestOf(t, ts, "0b93ad1254685ade-kit-1"),
+			SourceTags: []string{"example-kit-1b7d02c3e9aa", "example-kit-9eb78e1eae6a"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %+v\nwant %+v", got, want)
@@ -105,15 +98,19 @@ func TestAppliedKits(t *testing.T) {
 	if p := got[0].Pinned(); !strings.HasPrefix(p, "sha256:cf5c") || len(p) != 71 {
 		t.Errorf("pinned = %q", p)
 	}
+	// A registry kit's -kit-N image is the pinned image itself.
+	if got[0].Digest != got[0].Pinned() {
+		t.Errorf("kit-0 digest %s, pinned %s", got[0].Digest, got[0].Pinned())
+	}
 	if p := got[1].Pinned(); p != "" {
 		t.Errorf("a local kit is not pinned: %q", p)
 	}
 }
 
-// On sbx v0.55.0 a local kit is listed by its path; the trace does not depend on it.
-func TestAppliedKitsWithPath(t *testing.T) {
+// sbx v0.56.0 (macOS) lists a local kit by its name, not its path; the trace does not depend on it.
+func TestAppliedKitsWithName(t *testing.T) {
 	in, ts := fixtures(t)
-	in.Kits[1] = `C:\Users\me\kits\example kit`
+	in.Kits[1] = "example-kit"
 	got, err := AppliedKits(in, ts)
 	if err != nil || got[1].Ref != in.Kits[1] || len(got[1].SourceTags) != 2 {
 		t.Errorf("got %+v, %v", got, err)
@@ -128,7 +125,7 @@ func TestAppliedKitsUntraceable(t *testing.T) {
 		"no kit images":   func(_ *Inspect, t *[]Template) { *t = (*t)[:1] },
 		"kit-0 missing":   func(_ *Inspect, t *[]Template) { *t = append((*t)[:2:2], (*t)[3:]...) },
 		"count differs":   func(i *Inspect, _ *[]Template) { i.Kits = i.Kits[:1] },
-		"renamed by sbx":  func(i *Inspect, _ *[]Template) { i.Image = "sbx-assembled:137f2c08810d13b8" },
+		"renamed by sbx":  func(i *Inspect, _ *[]Template) { i.Image = "sbx-assembled:0b93ad1254685ade" },
 		"no template ls":  func(_ *Inspect, t *[]Template) { *t = nil },
 		"other sandboxes": func(i *Inspect, _ *[]Template) { i.Image = "sandbox-kit-assembled:0000000000000000" },
 	} {
@@ -151,11 +148,11 @@ func TestCurrentDigest(t *testing.T) {
 		want        string
 		ok          bool
 	}{
-		{"unchanged", "sbx-kit-src:example-kit-0425026fb446", kit1, true},
+		{"unchanged", "sbx-kit-src:example-kit-9eb78e1eae6a", kit1, true},
 		{"new tag, same image", "sbx-kit-src:example-kit-1b7d02c3e9aa", kit1, true},
 		{"edited", "sbx-kit-src:example-kit-e81f4c6d2b70", digestOf(t, ts, "example-kit-e81f4c6d2b70"), true},
 		{"not built yet", "sbx-kit-src:example-kit-ffffffffffff", "", false},
-		{"with a registry host", "docker.io/library/sbx-kit-src:example-kit-0425026fb446", kit1, true},
+		{"with a registry host", "docker.io/library/sbx-kit-src:example-kit-9eb78e1eae6a", kit1, true},
 	} {
 		got, ok := CurrentDigest(KitImage{Image: c.image}, ts)
 		if got != c.want || ok != c.ok {
@@ -163,7 +160,7 @@ func TestCurrentDigest(t *testing.T) {
 		}
 	}
 
-	reg := KitImage{Image: "docker.io/docker/sandbox-templates:claude-code", Digest: applied[0].Pinned()}
+	reg := KitImage{Image: in.Kits[0], Digest: applied[0].Pinned()}
 	if got, ok := CurrentDigest(reg, ts); !ok || got != applied[0].Pinned() {
 		t.Errorf("registry = %q, %v", got, ok)
 	}
@@ -192,10 +189,10 @@ func TestFakeTrace(t *testing.T) {
 	f := Fake{
 		Inspected:    map[string]Inspect{in.Name: in},
 		TemplateList: ts,
-		KitImages:    map[string]KitImage{"/kits/example-kit": {Image: "sbx-kit-src:example-kit-0425026fb446"}},
+		KitImages:    map[string]KitImage{"/kits/example-kit": {Image: "sbx-kit-src:example-kit-9eb78e1eae6a"}},
 	}
 	ctx := context.Background()
-	if got, err := f.Inspect(ctx, "claude-warden"); err != nil || got.Image != in.Image {
+	if got, err := f.Inspect(ctx, "warden-try"); err != nil || got.Image != in.Image {
 		t.Errorf("Inspect = %+v, %v", got, err)
 	}
 	if _, err := f.Inspect(ctx, "nope"); err == nil {

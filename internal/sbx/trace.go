@@ -44,8 +44,8 @@ type KitImage struct {
 	// Image is the kit's sandbox.image. For a local kit it is its content-addressed source image,
 	// for example sbx-kit-src:example-kit-0425026fb446.
 	Image string
-	// Digest is what a registry kit's reference resolves to now, in the form `sbx inspect` pins.
-	// Empty when the output holds no single digest.
+	// Digest is what a registry kit's reference resolves to now: the digest Image is pinned to,
+	// the same one `sbx inspect` pins in Kits. Empty for a local kit.
 	Digest string
 }
 
@@ -105,11 +105,10 @@ func parseTemplates(b []byte) ([]Template, error) {
 	return ts, nil
 }
 
-var digestRe = regexp.MustCompile(`sha256:[0-9a-f]{64}`)
+var digestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
-// parseKitImage reads sandbox.image. Which field holds a registry kit's digest is not known yet
-// (design doc, open question 5), so Digest is the one sha256 digest in the output, if there is
-// exactly one; otherwise it stays empty and the kit cannot be compared.
+// parseKitImage reads sandbox.image. For a registry kit sbx reports the reference its tag
+// resolves to now, pinned by digest (docker.io/sbx/claude@sha256:...), and Digest is that digest.
 func parseKitImage(b []byte) (KitImage, error) {
 	var v struct {
 		Sandbox struct {
@@ -119,17 +118,15 @@ func parseKitImage(b []byte) (KitImage, error) {
 	if err := json.Unmarshal(b, &v); err != nil {
 		return KitImage{}, fmt.Errorf("unexpected `sbx kit inspect` output: %w", err)
 	}
-	k := KitImage{Image: v.Sandbox.Image}
-	seen := map[string]bool{}
-	for _, d := range digestRe.FindAllString(string(b), -1) {
-		seen[d] = true
+	return KitImage{Image: v.Sandbox.Image, Digest: pinned(v.Sandbox.Image)}, nil
+}
+
+// pinned is the digest a reference is pinned to (ref@sha256:...), or "".
+func pinned(ref string) string {
+	if _, d, ok := strings.Cut(ref, "@"); ok && digestRe.MatchString(d) {
+		return d
 	}
-	if len(seen) == 1 {
-		for d := range seen {
-			k.Digest = d
-		}
-	}
-	return k, nil
+	return ""
 }
 
 // AppliedKit is one kit a sandbox was built from: its -kit-N image.
@@ -144,12 +141,7 @@ type AppliedKit struct {
 }
 
 // Pinned is the digest a registry kit is pinned to in Ref, or "".
-func (a AppliedKit) Pinned() string {
-	if _, d, ok := strings.Cut(a.Ref, "@"); ok && digestRe.MatchString(d) {
-		return d
-	}
-	return ""
-}
+func (a AppliedKit) Pinned() string { return pinned(a.Ref) }
 
 // AppliedKits traces a sandbox to its kits: the -kit-0, -kit-1, ... images of its assembled
 // image, in order, with their digests and the local kit source tags that built them.
@@ -198,9 +190,10 @@ func AppliedKits(in Inspect, ts []Template) ([]AppliedKit, error) {
 
 // CurrentDigest is the digest a kit builds to now, to compare with AppliedKit: for a local kit
 // the digest of its sbx-kit-src image in ts, for a registry kit the digest its reference
-// resolves to (compare that with AppliedKit.Pinned). ok is false when it is not known: a local
-// kit whose current source has no built image yet (it changed), or a registry kit without a
-// digest in `kit inspect` (unknown). KitImage.Local tells the two apart.
+// resolves to (compare that with AppliedKit.Pinned; sbx v0.55.0 gives -kit-N the same digest).
+// ok is false when it is not known: a local kit whose current source has no built image yet
+// (it changed), or a registry kit whose sandbox.image is not pinned (unknown). KitImage.Local
+// tells the two apart.
 func CurrentDigest(k KitImage, ts []Template) (digest string, ok bool) {
 	if !k.Local() {
 		return k.Digest, k.Digest != ""
