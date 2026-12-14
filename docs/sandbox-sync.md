@@ -1,0 +1,80 @@
+# Design: sandboxes from profiles, kept in sync
+
+Status: proposal. Parts marked **to verify** depend on undocumented `sbx` behaviour; `scripts/sbx-probe.sh` checks them.
+
+## Goal
+
+Warden creates a sandbox for a project from a profile. When the profile or one of its kits changes, including changes made outside warden (a hand-edited `config.json`, edited files in a local kit, a new image behind a registry tag), warden shows the sandbox as out of date and can update it.
+
+Warden keeps **no state file**. Everything it compares comes from `config.json` and from `sbx` itself.
+
+## Flow
+
+When a project is selected:
+
+1. **Find** the sandboxes whose first workspace is the project: `sbx ls --json` (already polled) and `sbx.Group`.
+2. **Profile**: work out which profile each sandbox was created from (see [Finding the profile](#finding-the-profile)).
+3. **Desired**: for that profile, ask `sbx` what each kit resolves to now (see [Comparing kits](#comparing-kits)).
+4. **Applied**: read what each kit resolved to when the sandbox was created.
+5. **Compare**, kit by kit, and show a badge in the Details pane: `✓ in sync`, `⟳ out of date`, `profile removed`. The update dialog lists which kits differ.
+6. **Update** (`u`), after a confirm: `sbx rm`, then `sbx create` with the same name, project and kits.
+
+`sbx` cannot change the kits of an existing sandbox: `sbx kit add` is deprecated and there is no `kit rm`. So an update is always a recreate, which loses everything outside the workspace. That is why warden always asks first, and says so in the dialog.
+
+Creating is `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...`, run without a shell.
+
+## Comparing kits
+
+`sbx` already records an identity for every kit it assembles into a sandbox, and it can compute the same identity for a kit as it is now.
+
+**Applied** (what the sandbox was built from), all from structured output:
+
+1. `sbx inspect NAME --json` gives `image`, for example `sandbox-kit-assembled:137f2c08810d13b8`, and `kits`, where a registry kit is pinned by digest (`docker.io/sbx/claude@sha256:cf5c…`) and a local kit appears by its kit name (`example-kit`).
+2. `sbx template ls --json` lists `sandbox-kit-assembled:137f2c08810d13b8-kit-0`, `-kit-1`, … with their digests, one per kit.
+3. A local kit's `-kit-N` image has the same digest as an `sbx-kit-src:<name>-<hash>` image, for example `sbx-kit-src:example-kit-0425026fb446`. That tag is the kit's applied identity.
+
+**Desired** (the kit now): `sbx kit inspect REF --json` reports `sandbox.image`. For the local kit above it is `sbx-kit-src:example-kit-0425026fb446`, the same tag.
+
+So a local kit is in sync when the `sandbox.image` from `kit inspect` equals the `sbx-kit-src` tag traced from the sandbox. A registry kit is in sync when its current digest equals the digest pinned in `inspect`'s `kits`.
+
+Seen with sbx v0.56.0. **To verify** (the probe script checks each):
+
+- The hash in the `sbx-kit-src` tag changes when any file of the kit changes, and only then (not on a copy to another path or a `touch`).
+- `sbx kit inspect --offline` reports the same `sandbox.image`. If not, the check needs the sbx daemon, which `sbx ls` needs anyway.
+- `sbx kit inspect` on a registry kit shows the digest a tag resolves to now.
+
+If the source tag turns out not to be a content hash, the fallback is warden's own SHA-256 over the kit's files (sorted `/`-separated relative paths plus contents), stored in the sandbox name.
+
+Caveat: `sbx-kit-src`, `sandbox-kit-assembled` and the `-kit-N` suffix are internal `sbx` names, not a documented interface. Warden should treat a chain it cannot follow as "unknown", never as "out of date", and the probe script makes it quick to re-check after an `sbx` upgrade.
+
+## Finding the profile
+
+`sbx` has no labels, and `sbx inspect` does not show environment variables, so a profile name cannot be stored on the sandbox as metadata. Options:
+
+| Option | How | For | Against |
+|---|---|---|---|
+| Name | Warden names sandboxes `<profile>-<project folder>`, slugified, at most 63 characters | Needs only `sbx ls`; readable | A sandbox renamed or created by hand under that name is taken for warden's |
+| Match kits | The profile whose workload and mixins equal the sandbox's `kits` | Nothing to store | Fails exactly when the profile changed |
+
+Proposal: the name, with kit matching as a hint for sandboxes that do not follow the pattern.
+
+## Cross-platform
+
+- `sbx` is always called with an argument list, never through a shell, so Windows paths with spaces and drive letters pass unchanged.
+- Kit paths are already stored as absolute, cleaned paths; project paths are compared with the existing `norm`.
+- All parsing is of `sbx` JSON. Tests use the `Fake` client with canned `inspect`, `template ls` and `kit inspect` output (from `testdata/`), so CI needs no `sbx` on Linux, macOS or Windows.
+
+## Steps
+
+1. Run `scripts/sbx-probe.sh` and settle the **to verify** points.
+2. `internal/sbx`: `Inspect`, `Templates`, and `InspectKit` returning `sandbox.image`; the trace from a sandbox to its kits' identities. Pure parsing, tested with testdata.
+3. Create from a profile with the naming scheme.
+4. Badges in the Details pane.
+5. Update (recreate) with a confirm, and delete.
+
+## Open questions
+
+1. Naming: is `<profile>-<project folder>` fine?
+2. One sandbox per project and profile, or several?
+3. Updating a running sandbox: stop it automatically once confirmed?
+4. Deleting a profile that sandboxes use: block it like kits, or allow it and mark the sandboxes `profile removed`?
