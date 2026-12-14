@@ -122,10 +122,16 @@ if [ -n "$sandbox" ]; then
 			'[.[] | select(.digest == $d and (.repository | endswith("/sbx-kit-src"))) | .tag] | join(", ")')
 		info "$tag  ${digest:0:19}  ->  ${src:-(not a local kit)}"
 		if [ -n "$src" ] && [ -n "$orig" ]; then
-			if [ "sbx-kit-src:$src" = "$orig" ]; then
-				ok "$tag matches the kit on disk"
+			# Several source tags can share one built image (a changed file the build never
+			# copies), so compare the built digest of the kit on disk, not the tag.
+			now=$(printf '%s' "$templates" | jq -r --arg t "${orig#sbx-kit-src:}" \
+				'[.[] | select((.repository | endswith("/sbx-kit-src")) and .tag == $t) | .digest][0] // ""')
+			if [ -z "$now" ]; then
+				info "$tag: the kit on disk ($orig) has no built image yet"
+			elif [ "$now" = "$digest" ]; then
+				ok "$tag has the same digest as the kit on disk ($orig)"
 			else
-				info "$tag is sbx-kit-src:$src, the kit on disk is $orig"
+				info "$tag differs from the kit on disk ($orig is ${now:0:19})"
 			fi
 		fi
 	done < <(printf '%s' "$templates" | jq -r --arg b "$base" \

@@ -1,6 +1,6 @@
 # Design: sandboxes from profiles, kept in sync
 
-Status: proposal. Parts marked **to verify** depend on undocumented `sbx` behaviour; `scripts/sbx-probe.sh` checks them.
+Status: proposal. It relies on undocumented `sbx` behaviour; `scripts/sbx-probe.sh` (with the test kit `scripts/probe-kit`) checks it and should be re-run after an `sbx` upgrade.
 
 ## Goal
 
@@ -35,7 +35,9 @@ Creating is `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...`
 
 **Desired** (the kit now): `sbx kit inspect REF --json` reports `sandbox.image`. For the local kit above it is `sbx-kit-src:example-kit-0425026fb446`, the same tag.
 
-So a local kit is in sync when the `sandbox.image` from `kit inspect` equals the `sbx-kit-src` tag traced from the sandbox. A registry kit is in sync when its current digest equals the digest pinned in `inspect`'s `kits`.
+So a local kit is in sync when the image built for its current source tag (`sbx-kit-src:<tag from kit inspect>` in `template ls`) has the same digest as the sandbox's `-kit-N` image. Compare digests, not tags: several source tags can share one built image when a changed file is not part of the build (the probe's added `warden-probe.txt` gave a new tag but the same image). Comparing digests means such a change does not ask for a pointless recreate. If the current tag has no built image yet, treat the kit as changed. A registry kit is in sync when its current digest equals the digest pinned in `inspect`'s `kits`.
+
+`sbx inspect`'s `kits` lists a local kit by its absolute path on sbx v0.55.0 (Linux) and by its kit name on v0.56.0 (macOS), in the same order as the `-kit-N` images. Where the path is shown, warden can map each `-kit-N` image to its catalog kit directly.
 
 Checked with `scripts/sbx-probe.sh` on sbx v0.55.0 (Linux) and v0.56.0 (macOS):
 
@@ -43,7 +45,7 @@ Checked with `scripts/sbx-probe.sh` on sbx v0.55.0 (Linux) and v0.56.0 (macOS):
 - `sbx kit inspect --offline` does **not** report `sandbox.image`. The check needs the sbx daemon, which `sbx ls` needs anyway; warden's offline kit check when adding a kit stays as it is.
 - `sbx kit inspect` on a registry kit shows the digest its tag resolves to now (`sbx/claude` → `sha256:cf5c…`), the same form `sbx inspect` pins in `kits`.
 
-**To verify**: the trace from a sandbox to its kits' source tags (step 4 of the probe, which needs a sandbox created with the kit).
+- The trace from a sandbox to its kits works: `sandbox-kit-assembled:<id>-kit-1` has the digest of the kit's `sbx-kit-src` image.
 
 Caveat: `sbx-kit-src`, `sandbox-kit-assembled` and the `-kit-N` suffix are internal `sbx` names, not a documented interface. Warden should treat a chain it cannot follow as "unknown", never as "out of date", and the probe script makes it quick to re-check after an `sbx` upgrade.
 
@@ -66,11 +68,10 @@ Proposal: the name, with kit matching as a hint for sandboxes that do not follow
 
 ## Steps
 
-1. Run step 4 of the probe: `sbx create --name warden-probe claude . --kit ./scripts/probe-kit`, then `scripts/sbx-probe.sh scripts/probe-kit warden-probe`. `scripts/probe-kit` is a minimal v3 mixin made for this.
-2. `internal/sbx`: `Inspect`, `Templates`, and `InspectKit` returning `sandbox.image`; the trace from a sandbox to its kits' identities. Pure parsing, tested with testdata.
-3. Create from a profile with the naming scheme.
-4. Badges in the Details pane.
-5. Update (recreate) with a confirm, and delete.
+1. `internal/sbx`: `Inspect`, `Templates`, and `InspectKit` returning `sandbox.image`; the trace from a sandbox to its kits' identities. Pure parsing, tested with testdata.
+2. Create from a profile with the naming scheme.
+3. Badges in the Details pane.
+4. Update (recreate) with a confirm, and delete.
 
 ## Open questions
 
