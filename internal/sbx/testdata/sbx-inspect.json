@@ -1,0 +1,14 @@
+{
+  "name": "claude-warden",
+  "id": "2",
+  "agent": "claude",
+  "status": "stopped",
+  "image": "sandbox-kit-assembled:137f2c08810d13b8",
+  "kits": [
+    "docker.io/sbx/claude@sha256:cf5cd09db23e6822e3600bc06ad8d58f92ed62bc8efd81c753f77048662cb97d",
+    "example-kit"
+  ],
+  "workspaces": [
+    "/home/me/warden"
+  ]
+}

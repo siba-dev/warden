@@ -1,0 +1,9 @@
+[
+  {"repository": "docker.io/library/sandbox-kit-assembled", "tag": "137f2c08810d13b8", "digest": "sha256:51b28ed852d19b05b55e945c08f089aa509457358f51c988109e0a619c943fd5"},
+  {"repository": "docker.io/library/sandbox-kit-assembled", "tag": "137f2c08810d13b8-kit-1", "digest": "sha256:2d6668771a5d10e1c756a4aa4f3bcd7cceedf52a5b8c3c7feda39eaefbe03647"},
+  {"repository": "docker.io/library/sandbox-kit-assembled", "tag": "137f2c08810d13b8-kit-0", "digest": "sha256:7a10574f42dffea6337a53485b9bcb682cb4399f77b5a16371d781106dcf8391"},
+  {"repository": "docker.io/library/sandbox-kit-assembled", "tag": "9c3e5a7f00d1e2b4-kit-0", "digest": "sha256:0be48a10d1b0735837dc4bd85dac641b0f3cef27a47e5d53a54f2f3f5b2fcffa"},
+  {"repository": "docker.io/library/sbx-kit-src", "tag": "example-kit-0425026fb446", "digest": "sha256:2d6668771a5d10e1c756a4aa4f3bcd7cceedf52a5b8c3c7feda39eaefbe03647"},
+  {"repository": "docker.io/library/sbx-kit-src", "tag": "example-kit-1b7d02c3e9aa", "digest": "sha256:2d6668771a5d10e1c756a4aa4f3bcd7cceedf52a5b8c3c7feda39eaefbe03647"},
+  {"repository": "docker.io/library/sbx-kit-src", "tag": "example-kit-e81f4c6d2b70", "digest": "sha256:923e7a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"}
+]

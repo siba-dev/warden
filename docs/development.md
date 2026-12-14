@@ -17,7 +17,7 @@ Built on Bubble Tea v2, Bubbles v2 and Lip Gloss v2 (`charm.land/.../v2`). Use t
 | Path | What |
 |---|---|
 | `main.go` | Command handling (`warden`, `warden reset`) and styled CLI output |
-| `internal/sbx/` | The `sbx` client (an interface, the real runner for `sbx ls` and `sbx kit inspect`, a fake for tests), matching sandboxes to project directories, and classifying and checking kit references |
+| `internal/sbx/` | The `sbx` client (an interface, the real runner for `sbx ls`, `inspect`, `template ls` and `kit inspect`, a fake for tests), matching sandboxes to project directories, classifying and checking kit references, and tracing a sandbox to the kit images it was built from (`trace.go`) |
 | `internal/config/` | The settings file (`config.json`): projects, the kit catalog and profiles; load, save, validate, migrate, reset |
 | `internal/theme/` | Colours (light and dark) and shared drawing helpers: frames, lists and panes, selected row, key chips and footer, gradient mark |
 | `internal/ui/` | The root Bubble Tea model, the home (projects) screen and the switch to sub-screens |

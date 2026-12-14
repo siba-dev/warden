@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "3",
+  "kind": "mixin",
+  "name": "example-kit",
+  "displayName": "Example kit",
+  "version": "1.0.0",
+  "sandbox": {
+    "image": "sbx-kit-src:example-kit-0425026fb446"
+  }
+}

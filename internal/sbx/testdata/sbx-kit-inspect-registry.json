@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "3",
+  "kind": "workload",
+  "name": "claude",
+  "version": "1.0.0",
+  "source": {
+    "reference": "docker.io/sbx/claude:latest",
+    "digest": "sha256:cf5cd09db23e6822e3600bc06ad8d58f92ed62bc8efd81c753f77048662cb97d"
+  },
+  "sandbox": {
+    "image": "docker.io/docker/sandbox-templates:claude-code"
+  }
+}
