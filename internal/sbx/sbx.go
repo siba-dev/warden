@@ -99,8 +99,8 @@ func cleanErr(stderr string, fallback error) string {
 	return strings.Join(parts, " · ")
 }
 
-// Fake is a Client with canned data, for tests. Kits maps a local kit path to what InspectKit
-// returns; a path not in it does not load. Inspected maps a sandbox name to its
+// Fake is a Client with canned data, for tests. Kits maps a kit reference to what InspectKit
+// returns; a reference not in it does not load. Inspected maps a sandbox name to its
 // `sbx inspect`, KitImages a kit reference to its online `kit inspect`, and TemplateList is
 // `sbx template ls`. A name or reference that is not in a map is an error.
 type Fake struct {

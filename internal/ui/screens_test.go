@@ -96,7 +96,8 @@ func TestAddKitsThenProfileThatUsesThem(t *testing.T) {
 	kitDir := filepath.Join(t.TempDir(), "py")
 	os.Mkdir(kitDir, 0o755)
 	store := &config.Store{Dirs: []string{"/a"}}
-	m := New(store, sbx.Fake{Kits: map[string]sbx.KitInfo{kitDir: {Kind: "mixin", Name: "py", Version: "1"}}})
+	m := New(store, sbx.Fake{Kits: map[string]sbx.KitInfo{
+		kitDir: {Kind: "mixin", Name: "py", Version: "1"}, "sbx/claude": {Kind: "sandbox", Name: "claude"}}})
 
 	m = press(t, m, "k")
 	if !strings.Contains(rendered(m), "No kits yet") {
@@ -106,8 +107,8 @@ func TestAddKitsThenProfileThatUsesThem(t *testing.T) {
 	if len(store.Kits) != 1 || store.Kits[0].Kind != config.KindWorkload || store.Kits[0].ID != "sbx/claude" {
 		t.Fatalf("workload not added: %+v\n%s", store.Kits, rendered(m))
 	}
-	if out := rendered(m); !strings.Contains(out, "◐ not verified") || !strings.Contains(out, "Claude · workload") {
-		t.Errorf("a remote workload is added unverified:\n%s", out)
+	if out := rendered(m); !strings.Contains(out, "✓ verified") || !strings.Contains(out, "OCI workload") || !strings.Contains(out, "Claude · workload") {
+		t.Errorf("a registry workload is verified through sbx:\n%s", out)
 	}
 	m = addKit(t, m, kitDir, "Python tools", false)
 	if len(store.Kits) != 2 || store.Kits[1].ID != kitDir || store.Kits[1].Kind != config.KindMixin {
@@ -292,7 +293,7 @@ func TestNewScreensFit(t *testing.T) {
 
 func TestKitsAndProfilesLinkBothWays(t *testing.T) {
 	store := &config.Store{}
-	m := press(t, New(store, sbx.Fake{}), "k", "p")
+	m := press(t, New(store, sbx.Fake{Kits: map[string]sbx.KitInfo{"sbx/p": {Kind: "mixin"}}}), "k", "p")
 	if out := rendered(m); !strings.Contains(out, "No profiles yet") {
 		t.Fatalf("p on the kits screen should open profiles:\n%s", out)
 	}

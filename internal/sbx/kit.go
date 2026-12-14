@@ -94,9 +94,9 @@ type KitInfo struct {
 	DisplayName   string `json:"displayName"` // v3; Name is used when it is empty
 }
 
-// InspectKit runs `sbx kit inspect` on a local directory or ZIP. It goes through the sbx daemon,
-// which must be running, and may build the kit first (v3 source kits are built; sbx cannot load
-// them offline).
+// InspectKit runs `sbx kit inspect` on a kit reference. It goes through the sbx daemon, which
+// must be running; sbx fetches a git or OCI kit and may build a local one first (v3 source
+// kits are built; sbx cannot load them offline).
 func (Exec) InspectKit(ctx context.Context, ref string) (KitInfo, error) {
 	out, err := run(ctx, cleanKitErr, "kit", "inspect", ref, "--format", "json")
 	if err != nil {
@@ -146,27 +146,23 @@ func cleanKitErr(stderr string, fallback error) string {
 type KitCheck struct {
 	ID       string    // the normalised reference, the form to store
 	Source   KitSource //
-	Info     KitInfo   // from sbx, for verified local kits
-	Verified bool      // sbx loaded it, and it is of the kind asked for; remote kits are never verified
+	Info     KitInfo   // from sbx, for verified kits
+	Verified bool      // sbx loaded it, and it is of the kind asked for
 	Note     string    // why an acceptable kit is not verified
 	Err      error     // the kit cannot be used
 }
 
-// CheckKit normalises ref and checks what can be checked without the network or a login:
-// local kits through `sbx kit inspect`, which must report kind want ("workload" or
-// "mixin"); git and OCI references by shape only, so their kind is taken as given.
-// A missing sbx leaves a local kit unverified rather than rejected.
+// CheckKit normalises ref and checks it through `sbx kit inspect`, which must load it and report
+// kind want ("workload" or "mixin"). That needs the sbx daemon; for git and OCI references sbx
+// fetches the kit, which needs the network and, for a private one, a login.
+// A missing sbx leaves the kit unverified rather than rejected.
 func CheckKit(ctx context.Context, c Client, ref, want string) KitCheck {
 	id, src, err := NormalizeKit(ref)
 	r := KitCheck{ID: id, Source: src, Err: err}
 	if err != nil {
 		return r
 	}
-	if src != KitLocal {
-		r.Note = "sbx checks it when a sandbox uses it"
-		return r
-	}
-	if _, err := os.Stat(id); err != nil {
+	if _, err := os.Stat(id); src == KitLocal && err != nil {
 		r.Err = fmt.Errorf("%s does not exist", id)
 		return r
 	}

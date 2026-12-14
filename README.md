@@ -56,9 +56,9 @@ A kit has four values:
 
 When you add a kit, and each time you open the kit screen, warden checks it:
 
-- **✓ verified**: a local kit that `sbx --no-input kit inspect --format json` loads, and whose `kind` matches the chosen type. A `spec.yaml` calls a workload `kind: sandbox` (schema v2, where `kind: agent` is accepted too) or `kind: workload` (v3). This needs the sbx daemon to be running, and for a v3 source kit `sbx` builds the kit first, which can take a few seconds.
-- **◐ not verified**: git and registry kits (`sbx` can only check those online, signed in) are only checked for shape, and their type is taken as you chose it. A local kit is also unverified when `sbx` is not installed.
-- **✕ and the reason**: the path does not exist, the kit does not load, or its kind is not the chosen type (for example a workload added as a mixin). A kit that fails when you add it is not saved.
+- **✓ verified**: `sbx --no-input kit inspect --format json` loads the kit, and its `kind` matches the chosen type. A `spec.yaml` calls a workload `kind: sandbox` (schema v2, where `kind: agent` is accepted too) or `kind: workload` (v3). This works for local, git and registry kits and needs the sbx daemon to be running. sbx fetches a git or registry kit (a private one needs `sbx login`) and builds a v3 source kit first, so a check can take a few seconds.
+- **◐ not verified**: `sbx` is not installed, or it loaded the kit without reporting its type. The type is taken as you chose it.
+- **✕ and the reason**: the path does not exist, the kit does not load (including a registry reference or tag that does not exist, or the sbx daemon not running), or its kind is not the chosen type (for example a workload added as a mixin). A kit that fails when you add it is not saved.
 
 A kit that a profile uses cannot be removed; warden names the profiles to change first.
 

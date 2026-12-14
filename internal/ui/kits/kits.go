@@ -65,7 +65,7 @@ func New(s *config.Store, c sbx.Client, t theme.Theme) Model {
 // Next is where the user asked to go: "" to stay, "home" to leave, "profiles" for the profiles screen.
 func (m Model) Next() string { return m.next }
 
-// Init checks every local kit in the background, so the details show whether each still loads
+// Init checks every kit in the background, so the details show whether each still loads
 // and is still of its kind. A kit without a valid kind (a hand-edited file) is not checked.
 func (m Model) Init() tea.Cmd {
 	var cmds []tea.Cmd
@@ -361,7 +361,7 @@ func (m Model) checkLines(id string, w int) []string {
 	case r.Err != nil:
 		return theme.Wrap(t.Err("✕ "+r.Err.Error()), w)
 	case r.Verified:
-		s := " " + t.OK("✓ verified") + t.Dim(" · local "+r.Info.Kind)
+		s := " " + t.OK("✓ verified") + t.Dim(" · "+r.Source.String()+" "+r.Info.Kind)
 		if r.Info.Name != "" {
 			s += t.Dim(" " + r.Info.Name + " " + r.Info.Version)
 		}
