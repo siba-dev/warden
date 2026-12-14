@@ -37,13 +37,13 @@ Creating is `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...`
 
 So a local kit is in sync when the `sandbox.image` from `kit inspect` equals the `sbx-kit-src` tag traced from the sandbox. A registry kit is in sync when its current digest equals the digest pinned in `inspect`'s `kits`.
 
-Seen with sbx v0.56.0. **To verify** (the probe script checks each):
+Checked with `scripts/sbx-probe.sh` on sbx v0.55.0 (Linux) and v0.56.0 (macOS):
 
-- The hash in the `sbx-kit-src` tag changes when any file of the kit changes, and only then (not on a copy to another path or a `touch`).
-- `sbx kit inspect --offline` reports the same `sandbox.image`. If not, the check needs the sbx daemon, which `sbx ls` needs anyway.
-- `sbx kit inspect` on a registry kit shows the digest a tag resolves to now.
+- The hash in the `sbx-kit-src` tag is a content hash: it stays the same for a copy at another path and after `touch`, and changes when a file is added or edited (including a file the kit only copies, not just the descriptor).
+- `sbx kit inspect --offline` does **not** report `sandbox.image`. The check needs the sbx daemon, which `sbx ls` needs anyway; warden's offline kit check when adding a kit stays as it is.
+- `sbx kit inspect` on a registry kit shows the digest its tag resolves to now (`sbx/claude` → `sha256:cf5c…`), the same form `sbx inspect` pins in `kits`.
 
-If the source tag turns out not to be a content hash, the fallback is warden's own SHA-256 over the kit's files (sorted `/`-separated relative paths plus contents), stored in the sandbox name.
+**To verify**: the trace from a sandbox to its kits' source tags (step 4 of the probe, which needs a sandbox created with the kit).
 
 Caveat: `sbx-kit-src`, `sandbox-kit-assembled` and the `-kit-N` suffix are internal `sbx` names, not a documented interface. Warden should treat a chain it cannot follow as "unknown", never as "out of date", and the probe script makes it quick to re-check after an `sbx` upgrade.
 
@@ -66,7 +66,7 @@ Proposal: the name, with kit matching as a hint for sandboxes that do not follow
 
 ## Steps
 
-1. Run `scripts/sbx-probe.sh scripts/probe-kit warden-probe` (after `sbx create --name warden-probe claude . --kit ./scripts/probe-kit`) and settle the **to verify** points. `scripts/probe-kit` is a minimal v3 mixin made for this.
+1. Run step 4 of the probe: `sbx create --name warden-probe claude . --kit ./scripts/probe-kit`, then `scripts/sbx-probe.sh scripts/probe-kit warden-probe`. `scripts/probe-kit` is a minimal v3 mixin made for this.
 2. `internal/sbx`: `Inspect`, `Templates`, and `InspectKit` returning `sandbox.image`; the trace from a sandbox to its kits' identities. Pure parsing, tested with testdata.
 3. Create from a profile with the naming scheme.
 4. Badges in the Details pane.

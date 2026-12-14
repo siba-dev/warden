@@ -134,5 +134,6 @@ if [ -n "$sandbox" ]; then
 fi
 
 echo
-echo "$pass passed, $fail failed  (sbx $(sbx version 2>/dev/null | head -n 1 || echo '?'))"
+version=$(sbx version 2>/dev/null | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)
+echo "$pass passed, $fail failed  (sbx ${version:-?})"
 [ "$fail" = 0 ]
