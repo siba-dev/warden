@@ -34,6 +34,31 @@ type Client interface {
 	Inspect(ctx context.Context, name string) (Inspect, error)
 	Templates(ctx context.Context) ([]Template, error)
 	KitImage(ctx context.Context, ref string) (KitImage, error)
+	Create(ctx context.Context, spec CreateSpec) error
+}
+
+// CreateSpec is a sandbox to create: `sbx create --name NAME WORKLOAD PROJECT --kit MIXIN ...`.
+type CreateSpec struct {
+	Name     string
+	Workload string
+	Project  string
+	Mixins   []string
+}
+
+// Args are the arguments after `sbx --no-input`.
+func (c CreateSpec) Args() []string {
+	a := []string{"create", "--name", c.Name, c.Workload, c.Project}
+	for _, m := range c.Mixins {
+		a = append(a, "--kit", m)
+	}
+	return a
+}
+
+// Create runs `sbx create` without a shell. It can take minutes (sbx may pull and build), so
+// the caller decides when to give up by cancelling ctx.
+func (Exec) Create(ctx context.Context, spec CreateSpec) error {
+	_, err := run(ctx, cleanErr, spec.Args()...)
+	return err
 }
 
 // ErrNotInstalled means no `sbx` binary is on PATH.
@@ -102,7 +127,8 @@ func cleanErr(stderr string, fallback error) string {
 // Fake is a Client with canned data, for tests. Kits maps a kit reference to what InspectKit
 // returns; a reference not in it does not load. Inspected maps a sandbox name to its
 // `sbx inspect`, KitImages a kit reference to its online `kit inspect`, and TemplateList is
-// `sbx template ls`. A name or reference that is not in a map is an error.
+// `sbx template ls`. A name or reference that is not in a map is an error. Create appends to
+// *Created when it is set and returns CreateErr.
 type Fake struct {
 	Sandboxes    []Sandbox
 	Err          error
@@ -110,6 +136,15 @@ type Fake struct {
 	Inspected    map[string]Inspect
 	TemplateList []Template
 	KitImages    map[string]KitImage
+	Created      *[]CreateSpec
+	CreateErr    error
+}
+
+func (f Fake) Create(_ context.Context, spec CreateSpec) error {
+	if f.Created != nil {
+		*f.Created = append(*f.Created, spec)
+	}
+	return f.CreateErr
 }
 
 func (f Fake) List(context.Context) ([]Sandbox, error) { return f.Sandboxes, f.Err }

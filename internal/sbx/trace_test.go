@@ -227,3 +227,15 @@ func TestExecWithoutSbx(t *testing.T) {
 		t.Errorf("KitImage: %v", err)
 	}
 }
+
+func TestCreateArgs(t *testing.T) {
+	spec := CreateSpec{Name: "web-dev-warden", Workload: "sbx/claude", Project: `C:\Users\me\my project`, Mixins: []string{"/kits/a b", "ghcr.io/org/k:1"}}
+	want := []string{"create", "--name", "web-dev-warden", "sbx/claude", `C:\Users\me\my project`, "--kit", "/kits/a b", "--kit", "ghcr.io/org/k:1"}
+	if got := spec.Args(); !reflect.DeepEqual(got, want) {
+		t.Errorf("args = %q", got)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if err := (Exec{}).Create(context.Background(), spec); !errors.Is(err, ErrNotInstalled) {
+		t.Errorf("Create without sbx: %v", err)
+	}
+}

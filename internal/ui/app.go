@@ -87,6 +87,9 @@ type Model struct {
 	fetching      bool                     // an `sbx ls` is in flight
 	quitArm       int                      // non-zero while a second ctrl+c will quit; identifies the timer that disarms it
 	quitSeq       int
+	chooser       *chooser // non-nil while picking the selected project's profile
+	job           *job     // non-nil while a sandbox is being created
+	seq           int      // numbers creations, so a stale result is ignored
 	w, h          int
 }
 
@@ -151,6 +154,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil {
 			m.matches = msg.matches
 		}
+	case createdMsg:
+		return m.created(msg)
 	case pollMsg:
 		cmd := m.refresh()
 		return m, tea.Batch(cmd, poll())
@@ -208,6 +213,8 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		p, cmd := m.picker.Update(msg)
 		m.picker = &p
 		return m, cmd
+	case m.chooser != nil:
+		return m.chooserKey(msg)
 	case m.confirm:
 		switch msg.String() {
 		case "left", "right", "h", "l", "tab", "shift+tab":
@@ -242,6 +249,15 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "r":
 		cmd := m.refresh()
 		return m, cmd
+	case "s":
+		m.openChooser()
+	case "c":
+		cmd := m.create()
+		return m, cmd
+	case "esc":
+		if m.job != nil {
+			m.job.cancel()
+		}
 	case "k":
 		cmd := m.open("kits")
 		return m, cmd
@@ -266,6 +282,9 @@ func (m Model) View() tea.View {
 	case m.picker != nil:
 		body = m.picker.View(t, w-2)
 		keys = dirpicker.Keys()
+	case m.chooser != nil:
+		body = m.chooserView(w, avail)
+		keys = [][2]string{{"↑↓", "move"}, {"enter", "choose"}, {"esc", "cancel"}}
 	case m.confirm:
 		d := m.store.Dirs[m.cursor]
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, t.Frame("Remove project?", min(w-2, 56), nil, []string{
@@ -279,7 +298,13 @@ func (m Model) View() tea.View {
 		keys = [][2]string{{"enter", "add a project"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
 	default:
 		body = m.projectPanes(w, avail-2)
-		keys = [][2]string{{"↑↓", "move"}, {"a", "add"}, {"d", "remove"}, {"r", "refresh"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
+		keys = [][2]string{{"↑↓", "move"}, {"a", "add"}, {"d", "remove"}, {"s", "profile"}, {"c", "create"}, {"r", "refresh"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
+		if m.job != nil {
+			keys = [][2]string{{"↑↓", "move"}, {"esc", "stop creating"}, {"s", "profile"}, {"r", "refresh"}, {"q", "quit"}}
+			if status == "" {
+				status = t.Warn("◐ creating " + m.job.name + "… this can take a few minutes")
+			}
+		}
 	}
 	if m.quitArm != 0 {
 		status = t.Notice("Press ctrl+c again to exit")
@@ -298,7 +323,8 @@ func (m Model) projectPanes(w, rows int) string {
 		names[i] = filepath.Base(d)
 	}
 	d := m.store.Dirs[m.cursor]
-	right := append([]string{" " + t.Bold(filepath.Base(d)), " " + t.Dim(short(d)), ""}, m.sandboxLines(d)...)
+	right := append([]string{" " + t.Bold(filepath.Base(d)), " " + t.Dim(short(d)), ""}, m.profileLines(d, theme.DetailsWidth(w))...)
+	right = append(append(right, ""), m.sandboxLines(d)...)
 	return t.Panes("Projects", names, m.cursor, "Details", right, w, rows)
 }
 

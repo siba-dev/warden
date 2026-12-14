@@ -40,7 +40,7 @@ func TestOldConfigLoadsWithEmptyKitsAndProfiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, "config.json"))
-	for _, want := range []string{`"version": 1,`, `"kits": []`, `"profiles": []`} {
+	for _, want := range []string{`"version": 2,`, `"path": "/a"`, `"path": "/b"`, `"kits": []`, `"profiles": []`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("config.json missing %s:\n%s", want, b)
 		}

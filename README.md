@@ -5,7 +5,7 @@ A terminal UI (TUI) for managing Docker sandboxes (`sbx`).
 - Runs on Windows, Linux and macOS.
 - One self-contained binary per OS, no runtime to install.
 
-> **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. You can also keep a catalog of kits and define profiles (a workload kit, the agent, plus mixins), but warden cannot start, stop or remove sandboxes yet, so profiles are not used for anything yet.
+> **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. You keep a catalog of kits, define profiles (a workload kit, the agent, plus mixins), give each project a profile and create its sandbox from it. Warden cannot yet show whether a sandbox is out of date, update, start, stop or remove sandboxes.
 
 ## Usage
 
@@ -19,7 +19,8 @@ warden help         show help (also -h and --help, and after reset)
 
 | Screen | Keys |
 |---|---|
-| Project list | `↑/↓` move · `a` add · `d` remove (asks first) · `r` refresh sandboxes · `p` profiles · `k` kits · `q` quit |
+| Project list | `↑/↓` move · `a` add · `d` remove (asks first) · `s` choose the project's profile · `c` create its sandbox · `esc` stop creating · `r` refresh sandboxes · `p` profiles · `k` kits · `q` quit |
+| Profile chooser | `↑/↓` move · `enter` choose (`none` clears it) · `esc` cancel |
 | First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
 | Kits | `↑/↓` move · `a` add · `e` edit name and description · `d` remove (asks first) · `p` profiles · `esc` back |
 | Profiles | `↑/↓` move · `a` add · `e` edit · `d` remove (asks first) · `k` kits · `esc` back |
@@ -38,6 +39,19 @@ The Details pane lists the `sbx` sandboxes whose workspace is the selected proje
 - Paths are compared after resolving symlinks, so `/home/me/x` and `/var/home/me/x` match on systems where `/home` is a symlink (Fedora Atomic and similar).
 - Cloud (detached) sandboxes have no workspace and never match. Only local sandboxes are listed.
 - If `sbx` is missing or you are not signed in, the pane says so (for example `not signed in to Docker · try: sbx login`) and warden keeps working. Run `sbx login` once.
+
+### Creating a sandbox from a profile
+
+Each project can have one profile: press `s` and pick it (or `none`). The Details pane shows it, and the name its sandbox gets: `<profile>-<project folder>`, lower case, with anything other than letters and digits turned into `-`, at most 63 characters. For example, profile `Web dev` on `~/code/warden` gives `web-dev-warden`.
+
+Press `c` to create it. Warden first checks every kit of the profile with `sbx kit inspect` (a kit that fails stops it before anything is created), then runs `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...`, without a shell. That can take minutes the first time, while sbx pulls and builds; the status line says so, the rest of warden keeps working, and `esc` stops it (check `sbx ls` afterwards for a half-made sandbox).
+
+Warden refuses to create when:
+
+- the project has no profile, or its profile was removed (the Details pane shows `◐ removed`),
+- the profile uses a kit that is not in the catalog,
+- **two projects would get the same sandbox name** (same folder name, same profile): both show the clash; rename a folder or pick another profile,
+- a sandbox of that name already exists for the project.
 
 ### Kits
 
@@ -80,9 +94,10 @@ All settings live in one JSON file, `config.json`, inside a `warden` folder in y
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "projects": [
-    "/home/siba/IdeaProjects/siba-dev/warden"
+    {"path": "/home/siba/IdeaProjects/siba-dev/warden", "profile": "Web dev"},
+    {"path": "/home/siba/notes"}
   ],
   "kits": [
     {"id": "sbx/claude", "kind": "workload", "name": "Claude", "description": ""},
@@ -97,6 +112,7 @@ All settings live in one JSON file, `config.json`, inside a `warden` folder in y
 
 - `version` is the format version. A warden that is older than the file refuses to start and says to update, rather than dropping settings it doesn't know.
 - `kits` and `profiles` were added to version 1 before warden's first release. A file without them loads with both empty.
+- Version 2 stores each project as an object with its `profile` (left out when it has none). A version 1 file, where `projects` is a list of paths, loads as projects without a profile and is written as version 2 on the next save. A profile that is removed stays assigned, so the project shows it as removed.
 - Writes go through a temp file and a rename, so a crash can't leave a half-written file.
 - A `projects.json` from earlier builds (a bare list of paths) is migrated to `config.json` on first launch and then removed.
 - `warden reset` deletes the whole `warden` folder, so the next launch shows the first-run screen. It never touches the project directories or the kits themselves. Saved paths are not checked for existence.
