@@ -190,7 +190,7 @@ func AppliedKits(in Inspect, ts []Template) ([]AppliedKit, error) {
 
 // CurrentDigest is the digest a kit builds to now, to compare with AppliedKit: for a local kit
 // the digest of its sbx-kit-src image in ts, for a registry kit the digest its reference
-// resolves to (compare that with AppliedKit.Pinned; sbx v0.55.0 gives -kit-N the same digest).
+// resolves to (compare that with AppliedKit.Pinned; in a real run -kit-N had the same digest).
 // ok is false when it is not known: a local kit whose current source has no built image yet
 // (it changed), or a registry kit whose sandbox.image is not pinned (unknown). KitImage.Local
 // tells the two apart.
