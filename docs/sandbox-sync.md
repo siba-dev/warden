@@ -44,7 +44,6 @@ Checked with `scripts/sbx-probe.sh` on sbx v0.55.0 (Linux) and v0.56.0 (macOS):
 - The hash in the `sbx-kit-src` tag is a content hash: it stays the same for a copy at another path and after `touch`, and changes when a file is added or edited (including a file the kit only copies, not just the descriptor).
 - `sbx kit inspect --offline` does **not** report `sandbox.image`. The check needs the sbx daemon, which `sbx ls` needs anyway; warden's offline kit check when adding a kit stays as it is.
 - `sbx kit inspect` on a registry kit shows the digest its tag resolves to now (`sbx/claude` → `sha256:cf5c…`), the same form `sbx inspect` pins in `kits`.
-
 - The trace from a sandbox to its kits works: `sandbox-kit-assembled:<id>-kit-1` has the digest of the kit's `sbx-kit-src` image. After editing `bin/probe-kit`, `sbx kit inspect` reports a new tag and builds its image right away (`sha256:923e…`), which differs from the sandbox's `-kit-1` (`sha256:2d66…`): the out-of-date case is detected.
 
 Caveat: `sbx-kit-src`, `sandbox-kit-assembled` and the `-kit-N` suffix are internal `sbx` names, not a documented interface. Warden should treat a chain it cannot follow as "unknown", never as "out of date", and the probe script makes it quick to re-check after an `sbx` upgrade.
@@ -66,12 +65,20 @@ Proposal: the name, with kit matching as a hint for sandboxes that do not follow
 - Kit paths are already stored as absolute, cleaned paths; project paths are compared with the existing `norm`.
 - All parsing is of `sbx` JSON. Tests use the `Fake` client with canned `inspect`, `template ls` and `kit inspect` output (from `testdata/`), so CI needs no `sbx` on Linux, macOS or Windows.
 
-## Steps
+## Implementation plan
 
-1. `internal/sbx`: `Inspect`, `Templates`, and `InspectKit` returning `sandbox.image`; the trace from a sandbox to its kits' identities. Pure parsing, tested with testdata.
-2. Create from a profile with the naming scheme.
-3. Badges in the Details pane.
-4. Update (recreate) with a confirm, and delete.
+One PR per step; each keeps CI green on Linux, macOS and Windows and updates the README.
+
+1. **sbx client** (`internal/sbx`). New `Client` methods, each running `sbx --no-input … --json` without a shell:
+    - `Inspect(ctx, name)`: `image`, `kits`, workspace.
+    - `Templates(ctx)`: repository, tag, digest of every image in `template ls`.
+    - `KitImage(ctx, ref)`: `sandbox.image` (and, for a registry kit, its digest) from `kit inspect` (online).
+    - Pure functions: `AppliedKits(inspect, templates)` returns per `-kit-N` its digest and source tags; `CurrentDigest(kitImage, templates)` returns the built digest of a kit now.
+    - `Fake` gains the same methods; testdata are the real outputs from the probe runs.
+2. **Sync status** (new `internal/sync`, pure). Input: a profile, the catalog, the applied kits and the current digests. Output: `InSync`, `OutOfDate` (with a list: kit changed, kit added, kit removed, workload changed), `ProfileRemoved` or `Unknown` (a chain it cannot follow). Kits are matched to `-kit-N` by position, checked against `kits[i]` (a path on v0.55, a kit name on v0.56; for a name, `kit inspect` of the catalog kit gives it). Table-driven tests only.
+3. **Create** (`c` on a project). Pick a profile, name the sandbox `<profile>-<project folder>`, run `sbx create` in a `tea.Cmd` with progress in the status line, no 5 s timeout, cancellable. A kit that fails `kit inspect` stops it before anything is created.
+4. **Badges** in the Details pane: the profile and the status per sandbox. The status is computed when a project is selected and on `r`, not on every 5 s poll, because `kit inspect` can build an image; results are cached per sandbox `image` and profile.
+5. **Update and delete.** `u` shows the list from step 2 and warns that anything outside the workspace is lost; confirming stops a running sandbox, checks every kit with `kit inspect` first, then runs `sbx rm` and `sbx create` with the same name. `d` removes a sandbox after a confirm.
 
 ## Open questions
 
@@ -79,3 +86,4 @@ Proposal: the name, with kit matching as a hint for sandboxes that do not follow
 2. One sandbox per project and profile, or several?
 3. Updating a running sandbox: stop it automatically once confirmed?
 4. Deleting a profile that sandboxes use: block it like kits, or allow it and mark the sandboxes `profile removed`?
+5. Which field of `sbx kit inspect sbx/claude --json` holds the digest? The probe only found a `sha256:` somewhere in the output.
