@@ -42,7 +42,7 @@ So a local kit is in sync when the image built for its current source tag (`sbx-
 Checked by hand with a minimal v3 mixin (a descriptor, a `FROM scratch` Dockerfile and one copied script) on sbx v0.55.0 (Linux) and v0.56.0 (macOS):
 
 - The hash in the `sbx-kit-src` tag is a content hash: it stays the same for a copy at another path and after `touch`, and changes when a file is added or edited (including a file the kit only copies, not just the descriptor).
-- `sbx kit inspect --offline` does **not** report `sandbox.image`. The check needs the sbx daemon, which `sbx ls` needs anyway; warden's offline kit check when adding a kit stays as it is.
+- `sbx kit inspect --offline` does **not** report `sandbox.image`. The check needs the sbx daemon, which `sbx ls` needs anyway. (Warden's kit check when adding a kit no longer uses `--offline` either: sbx v0.55.0 cannot load v3 source kits offline.)
 - `sbx kit inspect` on a registry kit shows the digest its tag resolves to now (`sbx/claude` → `sha256:cf5c…`), the same form `sbx inspect` pins in `kits`.
 - The trace from a sandbox to its kits works: `sandbox-kit-assembled:<id>-kit-1` has the digest of the kit's `sbx-kit-src` image. After editing the kit's script, `sbx kit inspect` reports a new tag and builds its image right away (`sha256:923e…`), which differs from the sandbox's `-kit-1` (`sha256:2d66…`): the out-of-date case is detected.
 

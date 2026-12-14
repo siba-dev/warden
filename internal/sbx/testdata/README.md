@@ -1,6 +1,6 @@
 # sbx test data
 
-`inspect-*` are outputs of `sbx kit inspect --offline --format json` and its errors.
+`inspect-*` are outputs of `sbx kit inspect --format json` and its errors (recorded with `--offline`, which warden no longer uses; the JSON is the same).
 
 `sbx-*` are for tracing sandboxes to kits (`trace.go`). The field names are the ones warden reads
 (`.image`, `.kits`, `.repository`, `.tag`, `.digest`, `.sandbox.image`). The image names, tags and

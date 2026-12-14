@@ -94,17 +94,11 @@ type KitInfo struct {
 	DisplayName   string `json:"displayName"` // v3; Name is used when it is empty
 }
 
-// InspectKit runs `sbx kit inspect --offline` on a local directory or ZIP. Offline, it needs neither
-// the sbx daemon nor a login, but it accepts only local references. sbx v0.55.0 cannot load a
-// v3 source kit offline ("is a v3 source kit and this load path has no kit builder configured"),
-// so for those it runs `sbx kit inspect` online, which needs the sbx daemon and may build the kit.
+// InspectKit runs `sbx kit inspect` on a local directory or ZIP. It goes through the sbx daemon,
+// which must be running, and may build the kit first (v3 source kits are built; sbx cannot load
+// them offline).
 func (Exec) InspectKit(ctx context.Context, ref string) (KitInfo, error) {
-	out, err := run(ctx, cleanKitErr, "kit", "inspect", ref, "--format", "json", "--offline")
-	if err != nil && strings.Contains(err.Error(), "v3 source kit") {
-		if out, err = run(ctx, cleanKitErr, "kit", "inspect", ref, "--format", "json"); err != nil {
-			return KitInfo{}, fmt.Errorf("v3 kits are checked online, which failed: %w", err)
-		}
-	}
+	out, err := run(ctx, cleanKitErr, "kit", "inspect", ref, "--format", "json")
 	if err != nil {
 		return KitInfo{}, err
 	}
@@ -159,7 +153,7 @@ type KitCheck struct {
 }
 
 // CheckKit normalises ref and checks what can be checked without the network or a login:
-// local kits through `sbx kit inspect --offline`, which must report kind want ("workload" or
+// local kits through `sbx kit inspect`, which must report kind want ("workload" or
 // "mixin"); git and OCI references by shape only, so their kind is taken as given.
 // A missing sbx leaves a local kit unverified rather than rejected.
 func CheckKit(ctx context.Context, c Client, ref, want string) KitCheck {

@@ -11,7 +11,7 @@ import (
 )
 
 // The test binary doubles as a fake `sbx` when WARDEN_FAKE_SBX is set: it answers
-// `kit inspect` like sbx v0.55.0 does for a v3 source kit.
+// `kit inspect` for a v3 source kit, which sbx v0.55.0 cannot load with --offline.
 func TestMain(m *testing.M) {
 	if mode := os.Getenv("WARDEN_FAKE_SBX"); mode != "" {
 		os.Exit(fakeSbx(mode, os.Args[1:]))
@@ -57,7 +57,7 @@ func useFakeSbx(t *testing.T, mode string) {
 	t.Setenv("WARDEN_FAKE_SBX", mode)
 }
 
-func TestInspectKitV3FallsBackToOnline(t *testing.T) {
+func TestInspectKitV3(t *testing.T) {
 	useFakeSbx(t, "ok")
 	k, err := (Exec{}).InspectKit(context.Background(), "./example-kit")
 	if err != nil || k.Kind != "mixin" || k.Name != "Example kit" || k.SchemaVersion != "3" {
@@ -65,10 +65,10 @@ func TestInspectKitV3FallsBackToOnline(t *testing.T) {
 	}
 }
 
-func TestInspectKitV3OnlineFails(t *testing.T) {
+func TestInspectKitDaemonDown(t *testing.T) {
 	useFakeSbx(t, "daemon-down")
 	_, err := (Exec{}).InspectKit(context.Background(), "./example-kit")
-	if err == nil || !strings.Contains(err.Error(), "v3 kits are checked online") || !strings.Contains(err.Error(), "daemon is not running") {
+	if err == nil || err.Error() != "the sandbox daemon is not running" {
 		t.Errorf("err = %v", err)
 	}
 }
