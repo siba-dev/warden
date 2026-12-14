@@ -11,8 +11,9 @@ import (
 	"github.com/siba-dev/warden/internal/sbx"
 )
 
-// TestTiming times every step of a sync check against the real sbx, the way the Details pane
-// runs it, twice, so the second round shows what is cached. It reads the profile from your
+// TestTiming times every step of a sync check against the real sbx one after another, twice
+// (the second round shows what is cached), then times Gather, which warden runs and which
+// does the slow steps at the same time. It reads the profile from your
 // warden config.json and changes nothing. Skipped unless both variables are set:
 //
 //	WARDEN_SBX_SANDBOX=dev-warden WARDEN_PROFILE=dev go test -run TestTiming -v ./internal/kitsync
@@ -80,5 +81,10 @@ func TestTiming(t *testing.T) {
 		for _, s := range steps {
 			t.Logf("  %8v  %3.0f%%  %s", s.took.Round(time.Millisecond), 100*s.took.Seconds()/all.Seconds(), s.what)
 		}
+	}
+	for round := 1; round <= 2; round++ {
+		start := time.Now()
+		st := Gather(ctx, c, name, p)
+		t.Logf("Gather, as warden runs it, round %d: %v, status %v %v %s", round, time.Since(start).Round(time.Millisecond), st.State, st.Changes, st.Reason)
 	}
 }

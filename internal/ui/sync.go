@@ -6,7 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/siba-dev/warden/internal/config"
 	"github.com/siba-dev/warden/internal/kitsync"
 	"github.com/siba-dev/warden/internal/sbx"
 	"github.com/siba-dev/warden/internal/theme"
@@ -53,28 +52,8 @@ func (m *Model) checkSync(d string) tea.Cmd {
 	m.syncs[d] = s
 	c, seq := m.sbx, m.seq
 	return func() tea.Msg {
-		return syncMsg{d, seq, name, syncStatus(context.Background(), c, name, p)}
+		return syncMsg{d, seq, name, kitsync.Gather(context.Background(), c, name, p)}
 	}
-}
-
-// syncStatus gathers what kitsync.Check compares. The kits are inspected before `template ls`,
-// because inspecting a local kit may build its image.
-func syncStatus(ctx context.Context, c sbx.Client, name string, p config.Profile) kitsync.Status {
-	in := kitsync.Input{Profile: &p, Current: map[string]kitsync.Current{}}
-	for _, id := range append([]string{p.Workload}, p.Mixins...) {
-		img, err := c.KitImage(ctx, id)
-		in.Current[id] = kitsync.Current{Image: img, Err: err}
-	}
-	ins, err := c.Inspect(ctx, name)
-	if err != nil {
-		return kitsync.Status{State: kitsync.Unknown, Reason: "sbx inspect: " + err.Error()}
-	}
-	if in.Templates, err = c.Templates(ctx); err != nil {
-		return kitsync.Status{State: kitsync.Unknown, Reason: "sbx template ls: " + err.Error()}
-	}
-	in.Refs = ins.Kits
-	in.Applied, in.AppliedErr = sbx.AppliedKits(ins, in.Templates)
-	return kitsync.Check(in)
 }
 
 func (m Model) synced(msg syncMsg) Model {
