@@ -141,3 +141,12 @@ func TestCheckKit(t *testing.T) {
 type noSbx struct{ Fake }
 
 func (noSbx) InspectKit(context.Context, string) (KitInfo, error) { return KitInfo{}, ErrNotInstalled }
+
+// A kit sbx loads without reporting its type is accepted, but not verified.
+func TestCheckKitWithoutKind(t *testing.T) {
+	dir := t.TempDir()
+	r := CheckKit(context.Background(), Fake{Kits: map[string]KitInfo{dir: {SchemaVersion: "3"}}}, dir, "mixin")
+	if r.Err != nil || r.Verified || r.Note == "" {
+		t.Errorf("got %+v", r)
+	}
+}

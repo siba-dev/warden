@@ -56,7 +56,7 @@ A kit has four values:
 
 When you add a kit, and each time you open the kit screen, warden checks it:
 
-- **✓ verified**: a local kit that `sbx --no-input kit inspect --offline --format json` loads, and whose `kind` matches the chosen type. A `spec.yaml` calls a workload `kind: sandbox` (schema v2, where `kind: agent` is accepted too) or `kind: workload` (v3). This needs neither the sbx daemon nor a login.
+- **✓ verified**: a local kit that `sbx --no-input kit inspect --offline --format json` loads, and whose `kind` matches the chosen type. A `spec.yaml` calls a workload `kind: sandbox` (schema v2, where `kind: agent` is accepted too) or `kind: workload` (v3). This needs neither the sbx daemon nor a login, except for v3 source kits: `sbx` (v0.55.0) cannot load those offline, so warden checks them with an online `sbx kit inspect`, which needs the sbx daemon and may build the kit first.
 - **◐ not verified**: git and registry kits (`sbx` can only check those online, signed in) are only checked for shape, and their type is taken as you chose it. A local kit is also unverified when `sbx` is not installed.
 - **✕ and the reason**: the path does not exist, the kit does not load, or its kind is not the chosen type (for example a workload added as a mixin). A kit that fails when you add it is not saved.
 

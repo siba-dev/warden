@@ -338,7 +338,7 @@ func (m Model) formView(w, avail int) string {
 
 	// The checklist gets the rows the rest of the form leaves, scrolled to keep its cursor visible.
 	mixins := m.mixins()
-	tail := m.tailLines()
+	tail := m.tailLines(inner)
 	rows := max(avail-2-len(lines)-len(tail), 1)
 	pad := strings.Repeat(" ", f.LabelWidth())
 	if len(mixins) == 0 {
@@ -366,7 +366,7 @@ func (m Model) formView(w, avail int) string {
 }
 
 // tailLines are the form's lines below the checklist: warnings, the error and a margin.
-func (m Model) tailLines() []string {
+func (m Model) tailLines(inner int) []string {
 	t := m.th
 	var out []string
 	if len(m.missing) > 0 {
@@ -376,7 +376,7 @@ func (m Model) tailLines() []string {
 		out = append(out, "", " "+t.Dim("The name cannot change. To rename, add a new profile."))
 	}
 	if m.formErr != "" {
-		out = append(out, " "+m.formErr)
+		out = append(out, theme.Wrap(m.formErr, inner-1)...)
 	}
 	return append(out, "")
 }

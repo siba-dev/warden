@@ -91,12 +91,20 @@ type KitInfo struct {
 	Name          string `json:"name"`
 	Version       string `json:"version"`
 	Description   string `json:"description"`
+	DisplayName   string `json:"displayName"` // v3; Name is used when it is empty
 }
 
 // InspectKit runs `sbx kit inspect --offline` on a local directory or ZIP. Offline, it needs neither
-// the sbx daemon nor a login, but it accepts only local references.
+// the sbx daemon nor a login, but it accepts only local references. sbx v0.55.0 cannot load a
+// v3 source kit offline ("is a v3 source kit and this load path has no kit builder configured"),
+// so for those it runs `sbx kit inspect` online, which needs the sbx daemon and may build the kit.
 func (Exec) InspectKit(ctx context.Context, ref string) (KitInfo, error) {
 	out, err := run(ctx, cleanKitErr, "kit", "inspect", ref, "--format", "json", "--offline")
+	if err != nil && strings.Contains(err.Error(), "v3 source kit") {
+		if out, err = run(ctx, cleanKitErr, "kit", "inspect", ref, "--format", "json"); err != nil {
+			return KitInfo{}, fmt.Errorf("v3 kits are checked online, which failed: %w", err)
+		}
+	}
 	if err != nil {
 		return KitInfo{}, err
 	}
@@ -109,6 +117,9 @@ func parseKit(b []byte) (KitInfo, error) {
 		return k, fmt.Errorf("unexpected `sbx kit inspect` output: %w", err)
 	}
 	k.Kind = normKind(k.Kind)
+	if k.Name == "" {
+		k.Name = k.DisplayName
+	}
 	return k, nil
 }
 
@@ -171,6 +182,8 @@ func CheckKit(ctx context.Context, c Client, ref, want string) KitCheck {
 		r.Note = err.Error()
 	case err != nil:
 		r.Err = err
+	case r.Info.Kind == "":
+		r.Note = "sbx loaded it but did not report its type"
 	case r.Info.Kind != want:
 		r.Err = fmt.Errorf("this is a %s kit, not a %s", r.Info.Kind, want)
 	default:

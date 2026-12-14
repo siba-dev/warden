@@ -38,3 +38,27 @@ func TestFooterFitsWidth(t *testing.T) {
 		t.Errorf("a short status goes beside the keys: %q %q", above, keys)
 	}
 }
+
+func TestWrapKeepsLongMessagesInsideTheFrame(t *testing.T) {
+	th := New(true)
+	msg := th.Err("✕ kit /var/home/siba/IdeaProjects/siba-dev/warden/example-kit is a v3 source kit and this load path has no kit builder configured")
+	lines := Wrap(msg, 40)
+	if len(lines) < 3 {
+		t.Fatalf("not wrapped: %q", lines)
+	}
+	var all string
+	for _, l := range lines {
+		if w := lipgloss.Width(l); w > 40 {
+			t.Errorf("line %q is %d wide", l, w)
+		}
+		all += strings.TrimSpace(ansi.Strip(l)) + " "
+	}
+	for _, want := range []string{"example-kit", "no kit builder configured"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("lost %q: %q", want, all)
+		}
+	}
+	if got := Wrap("short", 40); len(got) != 1 || got[0] != " short" {
+		t.Errorf("short = %q", got)
+	}
+}

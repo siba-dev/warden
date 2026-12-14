@@ -174,11 +174,25 @@ func (t Theme) List(items []string, cursor, w, rows int) []string {
 	return out
 }
 
+// DetailsWidth is the inner width of Panes' details frame when the panes are w cells wide.
+func DetailsWidth(w int) int { return w - max(24, (w-5)/3) - 5 }
+
+// Wrap breaks s, which may be styled, into lines that fit w cells with a one-space indent, so
+// a long message is not cut off at a frame's edge. It breaks at spaces and slashes, and
+// mid-word only where a word is longer than a line.
+func Wrap(s string, w int) []string {
+	lines := strings.Split(lipgloss.Wrap(s, max(w-1, 1), " /"), "\n")
+	for i, l := range lines {
+		lines[i] = " " + strings.TrimLeft(l, " ")
+	}
+	return lines
+}
+
 // Panes draws a list frame and a details frame side by side, w cells wide in all and each
 // rows rows tall inside its border. Longer content is cut off.
 func (t Theme) Panes(leftTitle string, left []string, cursor int, rightTitle string, right []string, w, rows int) string {
 	l := max(24, (w-5)/3)
-	r := w - l - 5
+	r := DetailsWidth(w)
 	lines := t.List(left, cursor, l, rows)
 	right = right[:min(len(right), rows)]
 	for len(lines) < rows {
