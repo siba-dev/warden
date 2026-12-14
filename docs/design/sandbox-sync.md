@@ -78,7 +78,9 @@ One PR per step; each keeps CI green on Linux, macOS and Windows and updates the
 2. **Sync status** (new `internal/kitsync`, pure; not `internal/sync`, which would shadow the standard library package). Input: a profile, the catalog, the applied kits and the current digests. Output: `InSync`, `OutOfDate` (with a list: kit changed, kit added, kit removed, workload changed), `ProfileRemoved` or `Unknown` (a chain it cannot follow). Kits are matched to `-kit-N` by position, checked against `kits[i]` (a path on v0.55, a kit name on v0.56; for a name, `kit inspect` of the catalog kit gives it). Table-driven tests only.
 3. **Create** (`c` on a project). Assign the project's profile with `s` (stored in `config.json`, version 2), name the sandbox `<profile>-<project folder>`, refuse on a name clash between projects, run `sbx create` in a `tea.Cmd` with progress in the status line, no timeout, cancellable with `esc`. A kit that fails `kit inspect` stops it before anything is created.
 4. **Badges** in the Details pane: the status of the project's sandbox (a sandbox under another name than the expected one counts as out of date). The status is computed when a project is selected and on `r`, not on every 5 s poll, because `kit inspect` can build an image; results are cached per sandbox `image` and profile.
-5. **Update and delete.** `u` shows the list from step 2 and warns that anything outside the workspace is lost; confirming stops a running sandbox, checks every kit with `kit inspect` first, then runs `sbx rm` and `sbx create` with the same name. `d` removes a sandbox after a confirm.
+5. **Update and delete.** `u` shows the list from step 2 and warns that anything outside the workspace is lost; confirming checks every kit with `kit inspect` first, then runs `sbx rm --force` (which stops a running sandbox) and `sbx create` with the expected name. `x` removes the sandbox after a confirm (`d` already removes the project).
+
+Steps 3 to 5 shipped together in one PR. The status is checked on select, on `r` and after a job, and the last result stays on screen while a new check runs.
 
 ## Open questions
 

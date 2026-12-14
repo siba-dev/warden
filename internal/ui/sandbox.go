@@ -15,21 +15,24 @@ import (
 	"github.com/siba-dev/warden/internal/theme"
 )
 
-// This file has the home screen's profile assignment (s) and sandbox creation (c).
+// This file has the home screen's sandbox work: the project's profile (s), creating its
+// sandbox (c), its sync status, updating (u) and deleting (x) it.
 
 // chooser is the dialog that picks the selected project's profile. Entry 0 is "none".
 type chooser struct{ cursor int }
 
-// job is a sandbox creation in flight.
+// job is a create, update or delete in flight. verb is "creating", "updating" or "removing".
 type job struct {
 	seq    int
+	verb   string
 	name   string
 	cancel context.CancelFunc
 }
 
-// createdMsg is the result of a creation.
-type createdMsg struct {
+// doneMsg is the result of a job.
+type doneMsg struct {
 	seq  int
+	verb string
 	name string
 	err  error
 }
@@ -92,6 +95,7 @@ func (m Model) chooserKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		} else {
 			m.status = m.th.Notice(short(d) + " uses " + name)
 		}
+		return m, m.checkSync(d)
 	}
 	return m, nil
 }
@@ -119,7 +123,7 @@ func (m *Model) create() tea.Cmd {
 	t, d := m.th, m.store.Dirs[m.cursor]
 	fail := func(s string) tea.Cmd { m.status = t.Err("✕ " + s); return nil }
 	if m.job != nil {
-		return fail("already creating " + m.job.name)
+		return fail("already " + m.job.verb + " " + m.job.name)
 	}
 	pn := m.store.ProfileOf(d)
 	if pn == "" {
@@ -145,20 +149,35 @@ func (m *Model) create() tea.Cmd {
 		}
 	}
 
+	spec := specFor(name, d, p)
+	c := m.sbx
+	return m.startJob("creating", name, func(ctx context.Context) error { return createSandbox(ctx, c, "", spec) })
+}
+
+func specFor(name, d string, p config.Profile) sbx.CreateSpec {
+	return sbx.CreateSpec{Name: name, Workload: p.Workload, Project: d, Mixins: append([]string(nil), p.Mixins...)}
+}
+
+// startJob runs work in the background as the one job, cancellable with esc.
+func (m *Model) startJob(verb, name string, work func(context.Context) error) tea.Cmd {
 	m.seq++
 	ctx, cancel := context.WithCancel(context.Background())
-	m.job = &job{seq: m.seq, name: name, cancel: cancel}
-	spec := sbx.CreateSpec{Name: name, Workload: p.Workload, Project: d, Mixins: append([]string(nil), p.Mixins...)}
-	c, seq := m.sbx, m.seq
+	m.job = &job{seq: m.seq, verb: verb, name: name, cancel: cancel}
+	seq := m.seq
 	return func() tea.Msg {
 		defer cancel()
-		return createdMsg{seq, name, createSandbox(ctx, c, spec)}
+		err := work(ctx)
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		return doneMsg{seq, verb, name, err}
 	}
 }
 
 // createSandbox checks every kit with `sbx kit inspect` first, so a broken kit stops it before
-// anything is created, then runs `sbx create`.
-func createSandbox(ctx context.Context, c sbx.Client, spec sbx.CreateSpec) error {
+// anything is removed or created. Then it removes sandbox old, if given (an update), and runs
+// `sbx create`.
+func createSandbox(ctx context.Context, c sbx.Client, old string, spec sbx.CreateSpec) error {
 	for _, id := range append([]string{spec.Workload}, spec.Mixins...) {
 		if _, err := c.KitImage(ctx, id); err != nil {
 			if ctx.Err() != nil {
@@ -167,26 +186,30 @@ func createSandbox(ctx context.Context, c sbx.Client, spec sbx.CreateSpec) error
 			return fmt.Errorf("kit %s: %w", config.Tilde(id), err)
 		}
 	}
-	err := c.Create(ctx, spec)
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if old != "" {
+		if err := c.Remove(ctx, old); err != nil {
+			return fmt.Errorf("removing %s: %w", old, err)
+		}
 	}
-	return err
+	return c.Create(ctx, spec)
 }
 
-func (m Model) created(msg createdMsg) (tea.Model, tea.Cmd) {
+var pastTense = map[string]string{"creating": "created", "updating": "updated", "removing": "removed"}
+
+func (m Model) done(msg doneMsg) (tea.Model, tea.Cmd) {
 	if m.job == nil || msg.seq != m.job.seq {
 		return m, nil
 	}
 	m.job = nil
 	switch {
 	case errors.Is(msg.err, context.Canceled):
-		m.status = m.th.Warn("◐ stopped creating " + msg.name + "; check sbx ls for a half-made sandbox")
+		m.status = m.th.Warn("◐ stopped " + msg.verb + " " + msg.name + "; check sbx ls for what is left")
 	case msg.err != nil:
 		m.status = m.th.Err("✕ " + msg.name + ": " + msg.err.Error())
 	default:
-		m.status = m.th.OK("✓ created " + msg.name)
+		m.status = m.th.OK("✓ " + pastTense[msg.verb] + " " + msg.name)
 	}
+	m.syncAfterLoad = true
 	cmd := m.refresh()
 	return m, cmd
 }
@@ -209,9 +232,15 @@ func (m Model) profileLines(d string, w int) []string {
 	case len(others) > 0:
 		lines = append(lines, theme.Wrap(t.Err("✕ "+name+" is also the sandbox name of "+shortList(others)+": rename a folder or choose another profile"), w)...)
 	case m.job != nil && m.job.name == name:
-		lines = append(lines, " "+t.Warn("◐ creating "+name+"…"))
-	case m.loaded && !m.hasSandbox(d, name):
-		lines = append(lines, " "+t.Dim(name+" · not created · press c"))
+		lines = append(lines, " "+t.Warn("◐ "+m.job.verb+" "+name+"…"))
+	case m.loaded && m.hasSandbox(d, name):
+		lines = append(lines, m.syncLines(d, name, w)...)
+	case m.loaded:
+		if o := m.others(d); len(o) == 1 {
+			lines = append(lines, theme.Wrap(t.Warn("⟳ "+o[0].Name+" does not match the profile: u recreates it as "+name), w)...)
+		} else {
+			lines = append(lines, " "+t.Dim(name+" · not created · press c"))
+		}
 	}
 	return lines
 }

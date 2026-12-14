@@ -153,13 +153,12 @@ func TestCreateCanBeStopped(t *testing.T) {
 	}
 }
 
-func TestCreateSandboxHonoursCancel(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	var created []sbx.CreateSpec
-	err := createSandbox(ctx, sbx.Fake{KitImages: okKits(), Created: &created}, sbx.CreateSpec{Workload: "sbx/claude"})
-	// The fake ignores ctx, so create runs, but the result is reported as cancelled.
-	if !errors.Is(err, context.Canceled) {
-		t.Errorf("err = %v", err)
+func TestJobReportsCancel(t *testing.T) {
+	m := New(createStore(), sbx.Fake{})
+	cmd := m.startJob("creating", "x", func(context.Context) error { return nil })
+	m.job.cancel()
+	// The work ignored the context, but the result is reported as cancelled.
+	if msg := cmd().(doneMsg); !errors.Is(msg.err, context.Canceled) {
+		t.Errorf("err = %v", msg.err)
 	}
 }

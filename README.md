@@ -5,7 +5,7 @@ A terminal UI (TUI) for managing Docker sandboxes (`sbx`).
 - Runs on Windows, Linux and macOS.
 - One self-contained binary per OS, no runtime to install.
 
-> **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. You keep a catalog of kits, define profiles (a workload kit, the agent, plus mixins), give each project a profile and create its sandbox from it. Warden cannot yet show whether a sandbox is out of date, update, start, stop or remove sandboxes.
+> **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. You keep a catalog of kits, define profiles (a workload kit, the agent, plus mixins), give each project a profile and create its sandbox from it. Warden shows whether that sandbox still matches its profile, and updates (recreates) or deletes it. It does not start or stop sandboxes.
 
 ## Usage
 
@@ -19,7 +19,8 @@ warden help         show help (also -h and --help, and after reset)
 
 | Screen | Keys |
 |---|---|
-| Project list | `↑/↓` move · `a` add · `d` remove (asks first) · `s` choose the project's profile · `c` create its sandbox · `esc` stop creating · `r` refresh sandboxes · `p` profiles · `k` kits · `q` quit |
+| Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `c` create its sandbox · `u` update its sandbox (asks first) · `x` delete its sandbox (asks first) · `esc` stop a create, update or delete · `r` refresh sandboxes and their status · `p` profiles · `k` kits · `q` quit |
+| Update and delete dialogs | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on cancel) · `y` yes · `n` or `esc` cancel |
 | Profile chooser | `↑/↓` move · `enter` choose (`none` clears it) · `esc` cancel |
 | First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
 | Kits | `↑/↓` move · `a` add · `e` edit name and description · `d` remove (asks first) · `p` profiles · `esc` back |
@@ -52,6 +53,19 @@ Warden refuses to create when:
 - the profile uses a kit that is not in the catalog,
 - **two projects would get the same sandbox name** (same folder name, same profile): both show the clash; rename a folder or pick another profile,
 - a sandbox of that name already exists for the project.
+
+### Sync status, update and delete
+
+When you select a project, on `r` and after a create, update or delete, warden checks whether the project's sandbox still matches its profile. It does not check on the 5-second poll, because checking runs `sbx kit inspect` on every kit, which may build a local kit. So after you edit a kit or the profile, press `r`. The Details pane shows:
+
+- `✓ in sync`: every kit builds to the image the sandbox was built from.
+- `⟳ out of date · press u`, with what changed: a kit's content (a local kit's built image, or the digest a registry tag points to), a mixin added or removed, the mixins' order, or the workload.
+- `? status unknown`, with the reason: a kit that sbx cannot inspect, or sbx output warden cannot follow. Warden never calls a sandbox out of date when it cannot tell.
+- `<name> does not match the profile`: the project's sandbox has another name than `<profile>-<folder>`, for example after you switched profiles. `u` recreates it under the new name.
+
+`u` asks first, lists the changes and warns that everything outside the workspace is lost: `sbx` cannot change a sandbox's kits, so an update removes the sandbox and creates it again from the profile. Warden checks every kit before it removes anything, then runs `sbx rm --force` (which stops a running sandbox) and `sbx create`.
+
+`x` deletes the project's sandbox (`sbx rm --force`), after a confirm. The project and its files stay. Both act on the sandbox with the profile's name, or else the project's only sandbox; with several and none of that name, warden asks you to remove the extra ones with `sbx rm`.
 
 ### Kits
 

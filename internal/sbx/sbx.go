@@ -35,6 +35,14 @@ type Client interface {
 	Templates(ctx context.Context) ([]Template, error)
 	KitImage(ctx context.Context, ref string) (KitImage, error)
 	Create(ctx context.Context, spec CreateSpec) error
+	Remove(ctx context.Context, name string) error
+}
+
+// Remove runs `sbx rm --force NAME`. --force skips sbx's own prompt (warden asks first) and
+// stops a running sandbox before removing it. It cannot be undone.
+func (Exec) Remove(ctx context.Context, name string) error {
+	_, err := run(ctx, cleanErr, "rm", "--force", name)
+	return err
 }
 
 // CreateSpec is a sandbox to create: `sbx create --name NAME WORKLOAD PROJECT --kit MIXIN ...`.
@@ -128,7 +136,7 @@ func cleanErr(stderr string, fallback error) string {
 // returns; a reference not in it does not load. Inspected maps a sandbox name to its
 // `sbx inspect`, KitImages a kit reference to its online `kit inspect`, and TemplateList is
 // `sbx template ls`. A name or reference that is not in a map is an error. Create appends to
-// *Created when it is set and returns CreateErr.
+// *Created when it is set and returns CreateErr; Remove does the same with Removed and RemoveErr.
 type Fake struct {
 	Sandboxes    []Sandbox
 	Err          error
@@ -138,6 +146,15 @@ type Fake struct {
 	KitImages    map[string]KitImage
 	Created      *[]CreateSpec
 	CreateErr    error
+	Removed      *[]string
+	RemoveErr    error
+}
+
+func (f Fake) Remove(_ context.Context, name string) error {
+	if f.Removed != nil {
+		*f.Removed = append(*f.Removed, name)
+	}
+	return f.RemoveErr
 }
 
 func (f Fake) Create(_ context.Context, spec CreateSpec) error {
