@@ -1,6 +1,6 @@
 # Design: sandboxes from profiles, kept in sync
 
-Status: proposal. It relies on undocumented `sbx` behaviour; `scripts/sbx-probe.sh` (with the test kit `scripts/probe-kit`) checks it and should be re-run after an `sbx` upgrade.
+Status: proposal. It relies on undocumented `sbx` behaviour, checked by hand on sbx v0.55.0 and v0.56.0 (below); re-check it after an `sbx` upgrade.
 
 ## Goal
 
@@ -35,18 +35,18 @@ Creating is `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...`
 
 **Desired** (the kit now): `sbx kit inspect REF --json` reports `sandbox.image`. For the local kit above it is `sbx-kit-src:example-kit-0425026fb446`, the same tag.
 
-So a local kit is in sync when the image built for its current source tag (`sbx-kit-src:<tag from kit inspect>` in `template ls`) has the same digest as the sandbox's `-kit-N` image. Compare digests, not tags: several source tags can share one built image when a changed file is not part of the build (the probe's added `warden-probe.txt` gave a new tag but the same image). Comparing digests means such a change does not ask for a pointless recreate. If the current tag has no built image yet, treat the kit as changed. A registry kit is in sync when its current digest equals the digest pinned in `inspect`'s `kits`.
+So a local kit is in sync when the image built for its current source tag (`sbx-kit-src:<tag from kit inspect>` in `template ls`) has the same digest as the sandbox's `-kit-N` image. Compare digests, not tags: several source tags can share one built image when a changed file is not part of the build (adding a file the Dockerfile does not copy gave a new tag but the same image). Comparing digests means such a change does not ask for a pointless recreate. If the current tag has no built image yet, treat the kit as changed. A registry kit is in sync when its current digest equals the digest pinned in `inspect`'s `kits`.
 
 `sbx inspect`'s `kits` lists a local kit by its absolute path on sbx v0.55.0 (Linux) and by its kit name on v0.56.0 (macOS), in the same order as the `-kit-N` images. Where the path is shown, warden can map each `-kit-N` image to its catalog kit directly.
 
-Checked with `scripts/sbx-probe.sh` on sbx v0.55.0 (Linux) and v0.56.0 (macOS):
+Checked by hand with a minimal v3 mixin (a descriptor, a `FROM scratch` Dockerfile and one copied script) on sbx v0.55.0 (Linux) and v0.56.0 (macOS):
 
 - The hash in the `sbx-kit-src` tag is a content hash: it stays the same for a copy at another path and after `touch`, and changes when a file is added or edited (including a file the kit only copies, not just the descriptor).
 - `sbx kit inspect --offline` does **not** report `sandbox.image`. The check needs the sbx daemon, which `sbx ls` needs anyway; warden's offline kit check when adding a kit stays as it is.
 - `sbx kit inspect` on a registry kit shows the digest its tag resolves to now (`sbx/claude` → `sha256:cf5c…`), the same form `sbx inspect` pins in `kits`.
-- The trace from a sandbox to its kits works: `sandbox-kit-assembled:<id>-kit-1` has the digest of the kit's `sbx-kit-src` image. After editing `bin/probe-kit`, `sbx kit inspect` reports a new tag and builds its image right away (`sha256:923e…`), which differs from the sandbox's `-kit-1` (`sha256:2d66…`): the out-of-date case is detected.
+- The trace from a sandbox to its kits works: `sandbox-kit-assembled:<id>-kit-1` has the digest of the kit's `sbx-kit-src` image. After editing the kit's script, `sbx kit inspect` reports a new tag and builds its image right away (`sha256:923e…`), which differs from the sandbox's `-kit-1` (`sha256:2d66…`): the out-of-date case is detected.
 
-Caveat: `sbx-kit-src`, `sandbox-kit-assembled` and the `-kit-N` suffix are internal `sbx` names, not a documented interface. Warden should treat a chain it cannot follow as "unknown", never as "out of date", and the probe script makes it quick to re-check after an `sbx` upgrade.
+Caveat: `sbx-kit-src`, `sandbox-kit-assembled` and the `-kit-N` suffix are internal `sbx` names, not a documented interface. Warden should treat a chain it cannot follow as "unknown", never as "out of date".
 
 ## Finding the profile
 
@@ -74,7 +74,7 @@ One PR per step; each keeps CI green on Linux, macOS and Windows and updates the
     - `Templates(ctx)`: repository, tag, digest of every image in `template ls`.
     - `KitImage(ctx, ref)`: `sandbox.image` (and, for a registry kit, its digest) from `kit inspect` (online).
     - Pure functions: `AppliedKits(inspect, templates)` returns per `-kit-N` its digest and source tags; `CurrentDigest(kitImage, templates)` returns the built digest of a kit now.
-    - `Fake` gains the same methods; testdata are the real outputs from the probe runs.
+    - `Fake` gains the same methods; testdata are real outputs of `sbx inspect`, `template ls` and `kit inspect`.
 2. **Sync status** (new `internal/sync`, pure). Input: a profile, the catalog, the applied kits and the current digests. Output: `InSync`, `OutOfDate` (with a list: kit changed, kit added, kit removed, workload changed), `ProfileRemoved` or `Unknown` (a chain it cannot follow). Kits are matched to `-kit-N` by position, checked against `kits[i]` (a path on v0.55, a kit name on v0.56; for a name, `kit inspect` of the catalog kit gives it). Table-driven tests only.
 3. **Create** (`c` on a project). Pick a profile, name the sandbox `<profile>-<project folder>`, run `sbx create` in a `tea.Cmd` with progress in the status line, no 5 s timeout, cancellable. A kit that fails `kit inspect` stops it before anything is created.
 4. **Badges** in the Details pane: the profile and the status per sandbox. The status is computed when a project is selected and on `r`, not on every 5 s poll, because `kit inspect` can build an image; results are cached per sandbox `image` and profile.
@@ -86,4 +86,4 @@ One PR per step; each keeps CI green on Linux, macOS and Windows and updates the
 2. One sandbox per project and profile, or several?
 3. Updating a running sandbox: stop it automatically once confirmed?
 4. Deleting a profile that sandboxes use: block it like kits, or allow it and mark the sandboxes `profile removed`?
-5. Which field of `sbx kit inspect sbx/claude --json` holds the digest? The probe only found a `sha256:` somewhere in the output.
+5. Which field of `sbx kit inspect sbx/claude --json` holds the digest? So far a `sha256:` was only found somewhere in the output.

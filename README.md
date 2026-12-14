@@ -129,7 +129,6 @@ Built on Bubble Tea v2, Bubbles v2 and Lip Gloss v2 (`charm.land/.../v2`). Use t
 | `internal/ui/profiles/` | The profiles screen |
 | `internal/ui/form/` | Labelled text fields with tab focus, used by the kit and profile forms |
 | `docs/sandbox-sync.md` | Design: creating sandboxes from profiles and keeping them in sync (proposal) |
-| `scripts/sbx-probe.sh` | Checks the `sbx` behaviour that design relies on; run it by hand with a local kit |
 
 ### Design
 
