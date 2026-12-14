@@ -128,10 +128,22 @@ func TestCheckKit(t *testing.T) {
 	if r := CheckKit(ctx, c, filepath.Join(dir, "gone"), "mixin"); r.Err == nil || !strings.Contains(r.Err.Error(), "does not exist") {
 		t.Errorf("missing: %+v", r)
 	}
-	for _, ref := range []string{"ghcr.io/org/kit:1", "sbx/claude"} {
-		if r := CheckKit(ctx, c, ref, "workload"); r.Err != nil || r.Verified || r.Note == "" || r.Source != KitOCI {
-			t.Errorf("remote %s: %+v", ref, r)
-		}
+	c.Kits["sbx/claude"] = KitInfo{Kind: "sandbox", Name: "claude"}
+	c.Kits["git+https://github.com/org/kits.git#dir=py"] = KitInfo{Kind: "mixin"}
+	if r := CheckKit(ctx, c, "sbx/claude", "workload"); !r.Verified || r.Source != KitOCI || r.Info.Name != "claude" {
+		t.Errorf("registry workload: %+v", r)
+	}
+	if r := CheckKit(ctx, c, "sbx/claude", "mixin"); r.Err == nil || r.Verified {
+		t.Errorf("registry workload as mixin: %+v", r)
+	}
+	if r := CheckKit(ctx, c, "git+https://github.com/org/kits.git#dir=py", "mixin"); !r.Verified || r.Source != KitGit {
+		t.Errorf("git mixin: %+v", r)
+	}
+	if r := CheckKit(ctx, c, "ghcr.io/org/nope:1", "mixin"); r.Err == nil || r.Verified {
+		t.Errorf("a registry kit sbx cannot load is rejected: %+v", r)
+	}
+	if r := CheckKit(ctx, noSbx{}, "sbx/claude", "workload"); r.Err != nil || r.Verified || r.Note == "" {
+		t.Errorf("without sbx a registry kit is unverified, not rejected: %+v", r)
 	}
 	if r := CheckKit(ctx, noSbx{}, mixin, "mixin"); r.Err != nil || r.Verified || r.Note == "" {
 		t.Errorf("without sbx a local kit is unverified, not rejected: %+v", r)
@@ -141,3 +153,12 @@ func TestCheckKit(t *testing.T) {
 type noSbx struct{ Fake }
 
 func (noSbx) InspectKit(context.Context, string) (KitInfo, error) { return KitInfo{}, ErrNotInstalled }
+
+// A kit sbx loads without reporting its type is accepted, but not verified.
+func TestCheckKitWithoutKind(t *testing.T) {
+	dir := t.TempDir()
+	r := CheckKit(context.Background(), Fake{Kits: map[string]KitInfo{dir: {SchemaVersion: "3"}}}, dir, "mixin")
+	if r.Err != nil || r.Verified || r.Note == "" {
+		t.Errorf("got %+v", r)
+	}
+}

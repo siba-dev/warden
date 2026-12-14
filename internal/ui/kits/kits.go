@@ -65,7 +65,7 @@ func New(s *config.Store, c sbx.Client, t theme.Theme) Model {
 // Next is where the user asked to go: "" to stay, "home" to leave, "profiles" for the profiles screen.
 func (m Model) Next() string { return m.next }
 
-// Init checks every local kit in the background, so the details show whether each still loads
+// Init checks every kit in the background, so the details show whether each still loads
 // and is still of its kind. A kit without a valid kind (a hand-edited file) is not checked.
 func (m Model) Init() tea.Cmd {
 	var cmds []tea.Cmd
@@ -82,7 +82,7 @@ func validKind(k string) bool { return k == config.KindWorkload || k == config.K
 func (m Model) check(ref, kind string, seq int) tea.Cmd {
 	c := m.sbx
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute) // a v3 kit may be built
 		defer cancel()
 		return checkedMsg{seq, ref, sbx.CheckKit(ctx, c, ref, kind)}
 	}
@@ -319,11 +319,11 @@ func (m Model) View(w, avail int) (body string, keys [][2]string, status string)
 	for i, k := range m.store.Kits {
 		names[i] = k.Name + " · " + kindLabel(k.Kind)
 	}
-	body = t.Panes("Kits", names, m.cursor, "Details", m.details(), w, avail-2)
+	body = t.Panes("Kits", names, m.cursor, "Details", m.details(theme.DetailsWidth(w)), w, avail-2)
 	return body, [][2]string{{"↑↓", "move"}, {"a", "add"}, {"e", "edit"}, {"d", "remove"}, {"p", "profiles"}, {"esc", "back"}}, m.status
 }
 
-func (m Model) details() []string {
+func (m Model) details(w int) []string {
 	t := m.th
 	k := m.store.Kits[m.cursor]
 	out := []string{" " + t.Bold(k.Name), " " + t.Dim(config.Tilde(k.ID))}
@@ -338,7 +338,7 @@ func (m Model) details() []string {
 	}
 	out = append(out, "", " "+t.Bold("Check"))
 	if validKind(k.Kind) {
-		out = append(out, m.checkLines(k.ID)...)
+		out = append(out, m.checkLines(k.ID, w)...)
 	} else {
 		out = append(out, " "+t.Dim("Not checked. Remove it and add it again."))
 	}
@@ -352,22 +352,22 @@ func (m Model) details() []string {
 }
 
 // checkLines describe the check of kit id: ✓ verified, ◐ not verified and why, or ✕ and why.
-func (m Model) checkLines(id string) []string {
+func (m Model) checkLines(id string, w int) []string {
 	t := m.th
 	r, ok := m.checks[id]
 	switch {
 	case !ok:
 		return []string{" " + t.Dim("Checking…")}
 	case r.Err != nil:
-		return []string{" " + t.Err("✕ "+r.Err.Error())}
+		return theme.Wrap(t.Err("✕ "+r.Err.Error()), w)
 	case r.Verified:
-		s := " " + t.OK("✓ verified") + t.Dim(" · local "+r.Info.Kind)
+		s := " " + t.OK("✓ verified") + t.Dim(" · "+r.Source.String()+" "+r.Info.Kind)
 		if r.Info.Name != "" {
 			s += t.Dim(" " + r.Info.Name + " " + r.Info.Version)
 		}
 		return []string{s}
 	default:
-		return []string{" " + t.Warn("◐ not verified") + t.Dim(" · "+r.Source.String()), " " + t.Dim(r.Note)}
+		return append([]string{" " + t.Warn("◐ not verified") + t.Dim(" · "+r.Source.String())}, theme.Wrap(t.Dim(r.Note), w)...)
 	}
 }
 
@@ -394,7 +394,7 @@ func (m Model) formView(w, avail int) string {
 	}
 	lines = append(lines, "", " "+t.Dim(hint))
 	if m.formErr != "" {
-		lines = append(lines, " "+m.formErr)
+		lines = append(lines, theme.Wrap(m.formErr, inner-1)...)
 	}
 	lines = append(lines, "")
 	return lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, t.Frame(title, inner, nil, form.Fit(lines, avail-2)))
