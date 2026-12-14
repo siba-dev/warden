@@ -65,7 +65,7 @@ offline=$(image_of "$kit_dir" --offline)
 if [ -n "$offline" ]; then
 	if [ "$offline" = "$orig" ]; then ok "offline gives the same tag"; else bad "offline differs: $offline"; fi
 else
-	bad "offline: no .sandbox.image (warden would need the daemon)"
+	info "offline: no .sandbox.image, as expected since v0.55.0 (the check needs the daemon)"
 fi
 
 echo
