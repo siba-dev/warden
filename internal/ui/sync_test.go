@@ -57,8 +57,11 @@ func (w *syncWorld) model() Model {
 func TestSyncStatusInDetails(t *testing.T) {
 	w := newSyncWorld("stopped")
 	m := w.model()
-	if out := plain(m); !strings.Contains(out, "web-dev-app ✓ in sync") {
+	if out := plain(m); !strings.Contains(out, "○ web-dev-app stopped · ✓ in sync") {
 		t.Fatalf("in sync:\n%s", out)
+	}
+	if out := plain(m); strings.Count(out, "web-dev-app") != 1 || strings.Contains(out, "Sandboxes") {
+		t.Errorf("the profile's sandbox is listed once, and no other sandboxes section:\n%s", out)
 	}
 	if m = press(t, m, "u"); !strings.Contains(plain(m), "nothing to update") || m.ask != nil {
 		t.Errorf("u on an in-sync sandbox:\n%s", plain(m))
@@ -103,7 +106,7 @@ func TestOtherSandboxesAreLeftAlone(t *testing.T) {
 	w := newSyncWorld("stopped")
 	w.fake.Sandboxes[0].Name = "claude-app" // made by hand, or from another profile
 	m := w.model()
-	if out := plain(m); !strings.Contains(out, "web-dev-app · not created · press c") || !strings.Contains(out, "c  create") {
+	if out := plain(m); !strings.Contains(out, "web-dev-app · not created · press c") || !strings.Contains(out, "○ claude-app") || !strings.Contains(out, "c  create") {
 		t.Fatalf("other sandbox:\n%s", out)
 	}
 	m = press(t, m, "u")
@@ -149,7 +152,7 @@ func TestSwitchProfileAsksAboutTheOldSandbox(t *testing.T) {
 
 	// Switching back finds it again, and switching away once more can remove it.
 	m = press(t, m, "s", "up", "enter")
-	if m.ask != nil || !strings.Contains(plain(m), "web-dev-app ✓ in sync") {
+	if m.ask != nil || !strings.Contains(plain(m), "web-dev-app running · ✓ in sync") {
 		t.Fatalf("back to Web dev:\n%s", plain(m))
 	}
 	m = press(t, m, "s", "up", "enter", "y")

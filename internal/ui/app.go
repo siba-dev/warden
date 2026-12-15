@@ -353,7 +353,9 @@ func (m Model) projectPanes(w, rows int) string {
 	}
 	d := m.store.Dirs[m.cursor]
 	right := append([]string{" " + t.Bold(filepath.Base(d)), " " + t.Dim(short(d)), ""}, m.profileLines(d, theme.DetailsWidth(w))...)
-	right = append(append(right, ""), m.sandboxLines(d)...)
+	if sl := m.sandboxLines(d); len(sl) > 0 {
+		right = append(append(right, ""), sl...)
+	}
 	return t.Panes("Projects", names, m.cursor, "Details", right, w, rows)
 }
 
@@ -361,6 +363,17 @@ func (m Model) projectPanes(w, rows int) string {
 func (m Model) choice() string {
 	t := m.th
 	return t.Choice("y", "Remove", m.confirmRemove, t.Danger) + "   " + t.Choice("n", "Keep", !m.confirmRemove, t.Accent)
+}
+
+// statusGlyph is a sandbox's status as one colored mark.
+func (m Model) statusGlyph(status string) string {
+	switch status {
+	case "running":
+		return m.th.OK("●")
+	case "stopped":
+		return m.th.Dim("○")
+	}
+	return m.th.Warn("◐")
 }
 
 // sandboxLines is the Details pane's sandbox section for project directory d.
@@ -377,17 +390,16 @@ func (m Model) sandboxLines(d string) []string {
 	case len(m.matches[d]) == 0:
 		return []string{head, " " + t.Dim("None use this directory.")}
 	}
+	// The profile's own sandbox is shown in the profile section, so it is left out here.
+	own, _ := m.target(d)
 	lines := []string{head}
 	for _, x := range m.matches[d] {
-		glyph := t.Warn("◐")
-		switch x.Status {
-		case "running":
-			glyph = t.OK("●")
-		case "stopped":
-			glyph = t.Dim("○")
+		if x.Name != own.Name {
+			lines = append(lines, " "+m.statusGlyph(x.Status)+" "+x.Name+" "+t.Dim(x.Status+" · "+x.Agent))
 		}
-		line := " " + glyph + " " + x.Name + " " + t.Dim(x.Status+" · "+x.Agent)
-		lines = append(lines, line)
+	}
+	if len(lines) == 1 {
+		lines = nil
 	}
 	if m.sbxErr != nil { // showing the last good list while the refresh fails
 		lines = append(lines, "", " "+t.Err("✕ ")+t.Err(m.sbxErr.Error()))

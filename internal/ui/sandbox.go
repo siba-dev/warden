@@ -255,7 +255,10 @@ func (m Model) profileLines(d string, w int) []string {
 	case m.job != nil && m.job.name == name:
 		lines = append(lines, " "+t.Warn("◐ "+m.job.verb+" "+name+"…"))
 	case m.loaded && m.hasSandbox(d, name):
-		lines = append(lines, m.syncLines(d, name, w)...)
+		x, _ := m.sandboxOf(d, name)
+		sl := m.syncLines(d, name, w)
+		sl[0] = " " + m.statusGlyph(x.Status) + " " + name + " " + t.Dim(x.Status+" ·") + strings.TrimPrefix(sl[0], " "+name)
+		lines = append(lines, sl...)
 	case m.loaded:
 		lines = append(lines, " "+t.Dim(name+" · not created · press c"))
 	}

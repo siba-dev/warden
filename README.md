@@ -34,7 +34,7 @@ The directory chooser is built in rather than native, so it looks and behaves th
 
 ### Sandboxes
 
-The Details pane lists the `sbx` sandboxes whose workspace is the selected project directory: status (● running, ○ stopped, ◐ other), name and agent. Warden runs `sbx --no-input ls --json` on start, every 5 seconds, after adding a project and on `r`.
+The Details pane lists the `sbx` sandboxes whose workspace is the selected project directory: status (● running, ○ stopped, ◐ other), name and agent. The sandbox of the project's profile is not repeated there: it is shown with its status in the profile section above. Warden runs `sbx --no-input ls --json` on start, every 5 seconds, after adding a project and on `r`.
 
 - A sandbox is listed only under the project that is its **first** workspace (its primary one). If the project is only a later workspace of a sandbox, or a parent or sub-directory of its first workspace, the sandbox is not listed. Running sandboxes come first, then by name.
 - Paths are compared after resolving symlinks, so `/home/me/x` and `/var/home/me/x` match on systems where `/home` is a symlink (Fedora Atomic and similar).
