@@ -61,11 +61,12 @@ When you select a project, on `r` and after a create, update or delete, warden c
 - `✓ in sync`: every kit builds to the image the sandbox was built from.
 - `⟳ out of date · press u`, with what changed: a kit's content (a local kit's built image, or the digest a registry tag points to), a mixin added or removed, the mixins' order, or the workload.
 - `? status unknown`, with the reason: a kit that sbx cannot inspect, or sbx output warden cannot follow. Warden never calls a sandbox out of date when it cannot tell.
-- `<name> does not match the profile`: the project's sandbox has another name than `<profile>-<folder>`, for example after you switched profiles. `u` recreates it under the new name.
 
 `u` asks first, lists the changes and warns that everything outside the workspace is lost: `sbx` cannot change a sandbox's kits, so an update removes the sandbox and creates it again from the profile. Warden checks every kit before it removes anything, then runs `sbx rm --force` (which stops a running sandbox) and `sbx create`.
 
-`x` deletes the project's sandbox (`sbx rm --force`), after a confirm. The project and its files stay. Both act on the sandbox with the profile's name, or else the project's only sandbox; with several and none of that name, warden asks you to remove the extra ones with `sbx rm`.
+`x` deletes the project's sandbox (`sbx rm --force`), after a confirm. The project and its files stay. Both act only on the sandbox named `<profile>-<folder>`. Other sandboxes of the project, made by hand or from another profile, are listed but never touched.
+
+When you switch a project's profile with `s` and the old profile's sandbox exists, warden asks whether to remove it. Keep it if you use several profiles on one project: switching back finds it again.
 
 ### Kits
 

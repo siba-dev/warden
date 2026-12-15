@@ -88,16 +88,37 @@ func (m Model) chooserKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			name = m.store.Profiles[c.cursor-1].Name
 		}
 		m.chooser = nil
+		was, before := m.store.ProfileOf(d), m.sandboxName(d)
 		if err := m.store.Assign(d, name); err != nil {
 			m.status = m.th.Err("✕ " + err.Error())
-		} else if name == "" {
+			return m, nil
+		}
+		if name == "" {
 			m.status = m.th.Notice(short(d) + " has no profile now")
 		} else {
 			m.status = m.th.Notice(short(d) + " uses " + name)
 		}
+		m.askSwitch(d, was, before)
 		return m, m.checkSync(d)
 	}
 	return m, nil
+}
+
+// askSwitch asks, after project d switched away from profile was, whether to remove the
+// sandbox that profile gave it (called old). Keeping it is fine: switching back finds it again.
+func (m *Model) askSwitch(d, was, old string) {
+	x, ok := m.sandboxOf(d, old)
+	if !ok || old == m.sandboxName(d) || m.job != nil {
+		return
+	}
+	now := "no profile"
+	if p := m.store.ProfileOf(d); p != "" {
+		now = p
+	}
+	m.ask = &ask{verb: "delete", dir: d, old: x, keep: true, lines: []string{
+		"It was made from profile " + was + "; the project uses " + now + " now.",
+		"Keep it to switch back to it later.",
+	}}
 }
 
 func (m Model) chooserView(w, avail int) string {
@@ -236,11 +257,7 @@ func (m Model) profileLines(d string, w int) []string {
 	case m.loaded && m.hasSandbox(d, name):
 		lines = append(lines, m.syncLines(d, name, w)...)
 	case m.loaded:
-		if o := m.others(d); len(o) == 1 {
-			lines = append(lines, theme.Wrap(t.Warn("⟳ "+o[0].Name+" does not match the profile: u recreates it as "+name), w)...)
-		} else {
-			lines = append(lines, " "+t.Dim(name+" · not created · press c"))
-		}
+		lines = append(lines, " "+t.Dim(name+" · not created · press c"))
 	}
 	return lines
 }

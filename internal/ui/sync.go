@@ -88,29 +88,18 @@ func (m Model) syncLines(d, name string, w int) []string {
 	}
 }
 
-// others are project d's sandboxes whose name is not the one its profile gives.
-func (m Model) others(d string) []sbx.Sandbox {
-	name := m.sandboxName(d)
-	var out []sbx.Sandbox
-	for _, x := range m.matches[d] {
-		if x.Name != name {
-			out = append(out, x)
-		}
-	}
-	return out
+// target is the sandbox u and x act on: the one named <profile>-<folder>. A project may have
+// other sandboxes, for example from another profile it used before; warden leaves those alone.
+func (m Model) target(d string) (sbx.Sandbox, bool) {
+	return m.sandboxOf(d, m.sandboxName(d))
 }
 
-// target is the sandbox u and x act on: the one with the expected name, or else the project's
-// only sandbox. ok is false when there is none, or several and none has the expected name.
-func (m Model) target(d string) (sbx.Sandbox, bool) {
-	name := m.sandboxName(d)
+// sandboxOf is project d's sandbox called name, if there is one.
+func (m Model) sandboxOf(d, name string) (sbx.Sandbox, bool) {
 	for _, x := range m.matches[d] {
 		if name != "" && x.Name == name {
 			return x, true
 		}
-	}
-	if len(m.matches[d]) == 1 {
-		return m.matches[d][0], true
 	}
 	return sbx.Sandbox{}, false
 }
@@ -121,7 +110,8 @@ type ask struct {
 	dir     string
 	old     sbx.Sandbox
 	newName string   // update: the name it is recreated under
-	lines   []string // what changes
+	lines   []string // update: what changes; delete: why it is asked
+	keep    bool     // delete after a profile switch: the cancel choice reads "Keep"
 	yes     bool     // focus on the destructive choice; starts on cancel
 }
 
@@ -154,32 +144,24 @@ func (m *Model) askUpdate() {
 	}
 	old, ok := m.target(d)
 	if !ok {
-		if len(m.matches[d]) == 0 {
-			fail("no sandbox to update: press c to create " + name)
-		} else {
-			fail("several sandboxes use this project and none is " + name + ": remove the extra ones with sbx rm")
-		}
+		fail("no sandbox " + name + " to update: press c to create it")
 		return
 	}
 	a := &ask{verb: "update", dir: d, old: old, newName: name}
-	if old.Name != name {
-		a.lines = []string{old.Name + " does not match the profile; it is recreated as " + name}
-	} else {
-		s := m.syncs[d]
-		switch {
-		case s == nil || !s.done || s.name != name:
-			fail("the status is not known yet: wait for the check or press r")
-			return
-		case s.st.State == kitsync.InSync:
-			fail(name + " is in sync; nothing to update")
-			return
-		case s.st.State == kitsync.OutOfDate:
-			for _, c := range s.st.Changes {
-				a.lines = append(a.lines, short(c.String()))
-			}
-		default:
-			a.lines = []string{"Its status is unknown: " + s.st.Reason}
+	s := m.syncs[d]
+	switch {
+	case s == nil || !s.done || s.name != name:
+		fail("the status is not known yet: wait for the check or press r")
+		return
+	case s.st.State == kitsync.InSync:
+		fail(name + " is in sync; nothing to update")
+		return
+	case s.st.State == kitsync.OutOfDate:
+		for _, c := range s.st.Changes {
+			a.lines = append(a.lines, short(c.String()))
 		}
+	default:
+		a.lines = []string{"Its status is unknown: " + s.st.Reason}
 	}
 	m.ask = a
 }
@@ -196,10 +178,10 @@ func (m *Model) askDelete() {
 	}
 	old, ok := m.target(d)
 	if !ok {
-		if len(m.matches[d]) == 0 {
-			m.status = m.th.Err("✕ this project has no sandbox")
+		if name := m.sandboxName(d); name != "" {
+			m.status = m.th.Err("✕ no sandbox " + name + " to delete")
 		} else {
-			m.status = m.th.Err("✕ several sandboxes use this project and none is warden's: remove them with sbx rm")
+			m.status = m.th.Err("✕ this project has no profile, so warden manages no sandbox for it")
 		}
 		return
 	}
@@ -253,16 +235,25 @@ func (m Model) askView(w, avail int) string {
 		body = append(body, theme.Wrap(t.Warn("It is removed and created again from the profile. Everything outside the workspace is lost."), inner-1)...)
 	} else {
 		body = append(body, " "+t.Bold("Remove "+a.old.Name)+t.Dim(" for "+short(a.dir)), "")
+		for _, l := range a.lines {
+			body = append(body, theme.Wrap(t.Dim(l), inner-1)...)
+		}
+		if len(a.lines) > 0 {
+			body = append(body, "")
+		}
 		body = append(body, theme.Wrap(t.Warn("Everything outside the workspace is lost. The project's files are not touched."), inner-1)...)
 	}
 	if a.old.Status == "running" {
 		body = append(body, theme.Wrap(t.Warn("It is running and will be stopped."), inner-1)...)
 	}
-	label := "Update"
+	label, cancel := "Update", "Cancel"
 	if a.verb == "delete" {
 		label = "Remove"
 	}
-	body = append(body, "", " "+t.Choice("y", label, a.yes, t.Danger)+"   "+t.Choice("n", "Cancel", !a.yes, t.Accent), "")
+	if a.keep {
+		cancel = "Keep"
+	}
+	body = append(body, "", " "+t.Choice("y", label, a.yes, t.Danger)+"   "+t.Choice("n", cancel, !a.yes, t.Accent), "")
 	title := "Update sandbox?"
 	if a.verb == "delete" {
 		title = "Remove sandbox?"
@@ -278,12 +269,9 @@ func (m Model) sandboxKeys() [][2]string {
 	}
 	d := m.store.Dirs[m.cursor]
 	if _, ok := m.target(d); ok {
-		if m.store.ProfileOf(d) != "" {
-			return [][2]string{{"u", "update"}, {"x", "delete"}}
-		}
-		return [][2]string{{"x", "delete"}}
+		return [][2]string{{"u", "update"}, {"x", "delete"}}
 	}
-	if m.store.ProfileOf(d) != "" && len(m.matches[d]) == 0 {
+	if m.sandboxName(d) != "" {
 		return [][2]string{{"c", "create"}}
 	}
 	return nil

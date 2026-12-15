@@ -53,7 +53,7 @@ Caveat: `sbx-kit-src`, `sandbox-kit-assembled` and the `-kit-N` suffix are inter
 `sbx` has no labels, and `sbx inspect` does not show environment variables, so a profile name cannot be stored on the sandbox. Instead the user gives each project **one profile** in warden (`s`), stored in `config.json` (format version 2: `{"path": ..., "profile": ...}` per project). The sandbox is found by path (its first workspace is the project) and its expected name is `<profile>-<project folder>`, slugified, at most 63 characters (`kitsync.SandboxName`).
 
 - **Name matches**: compare its kits with the profile (step 2's `kitsync.Check`).
-- **Name does not match** (the profile was switched, or the folder renamed): the sandbox is out of date and an update recreates it under the expected name.
+- **Name does not match**: the sandbox is not warden's for the current profile and is left alone, so one project can keep a sandbox per profile. When the user switches profiles with `s` and the old profile's sandbox exists, warden asks whether to remove it (default: keep). A sandbox left behind by a renamed folder stays until the user removes it.
 - **Two projects would get the same name** (same folder name, same profile): warden shows the clash on both and refuses to create until the user renames a folder or picks another profile. It does not invent a suffix.
 - **Profile removed**: the assignment stays, and the project shows `profile removed`.
 

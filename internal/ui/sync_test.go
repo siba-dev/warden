@@ -99,16 +99,75 @@ func TestUpdateRecreates(t *testing.T) {
 	}
 }
 
-func TestNameMismatchIsRecreatedUnderTheNewName(t *testing.T) {
+func TestOtherSandboxesAreLeftAlone(t *testing.T) {
 	w := newSyncWorld("stopped")
-	w.fake.Sandboxes[0].Name = "claude-app" // made by hand, or before a profile switch
+	w.fake.Sandboxes[0].Name = "claude-app" // made by hand, or from another profile
 	m := w.model()
-	if out := plain(m); !strings.Contains(out, "claude-app does not match the profile") {
-		t.Fatalf("mismatch:\n%s", out)
+	if out := plain(m); !strings.Contains(out, "web-dev-app · not created · press c") || !strings.Contains(out, "c  create") {
+		t.Fatalf("other sandbox:\n%s", out)
 	}
-	m = press(t, m, "u", "y")
-	if !reflect.DeepEqual(w.removed, []string{"claude-app"}) || len(w.created) != 1 || w.created[0].Name != "web-dev-app" {
-		t.Errorf("removed %v, created %+v", w.removed, w.created)
+	m = press(t, m, "u")
+	if m.ask != nil || !strings.Contains(plain(m), "no sandbox web-dev-app to update") {
+		t.Errorf("u:\n%s", plain(m))
+	}
+	m = press(t, m, "x")
+	if m.ask != nil || len(w.removed) != 0 {
+		t.Error("x must not touch a sandbox of another name")
+	}
+	m = press(t, m, "c")
+	if len(w.removed) != 0 || len(w.created) != 1 || w.created[0].Name != "web-dev-app" {
+		t.Errorf("c: removed %v, created %+v", w.removed, w.created)
+	}
+}
+
+// switchWorld adds a second profile, Bare, which is entry 2 in the chooser.
+func switchWorld(status string) *syncWorld {
+	w := newSyncWorld(status)
+	w.store.Profiles = append(w.store.Profiles, config.Profile{Name: "Bare", Workload: "sbx/claude"})
+	return w
+}
+
+func TestSwitchProfileAsksAboutTheOldSandbox(t *testing.T) {
+	w := switchWorld("running")
+	m := press(t, w.model(), "s", "down", "enter")
+	if store(m).ProfileOf(appDir) != "Bare" {
+		t.Fatalf("profile is %q", store(m).ProfileOf(appDir))
+	}
+	out := plain(m)
+	for _, want := range []string{"Remove sandbox?", "Remove web-dev-app", "made from profile Web dev", "uses Bare now", "Keep", "will be stopped"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("dialog missing %q:\n%s", want, out)
+		}
+	}
+	m = press(t, m, "enter") // starts on Keep
+	if m.ask != nil || len(w.removed) != 0 {
+		t.Fatal("enter keeps it")
+	}
+	if out := plain(m); !strings.Contains(out, "bare-app · not created · press c") {
+		t.Errorf("after keep:\n%s", out)
+	}
+
+	// Switching back finds it again, and switching away once more can remove it.
+	m = press(t, m, "s", "up", "enter")
+	if m.ask != nil || !strings.Contains(plain(m), "web-dev-app ✓ in sync") {
+		t.Fatalf("back to Web dev:\n%s", plain(m))
+	}
+	m = press(t, m, "s", "up", "enter", "y")
+	if !reflect.DeepEqual(w.removed, []string{"web-dev-app"}) || store(m).ProfileOf(appDir) != "" {
+		t.Errorf("removed %v, profile %q", w.removed, store(m).ProfileOf(appDir))
+	}
+}
+
+func TestSwitchProfileWithoutSandboxDoesNotAsk(t *testing.T) {
+	w := switchWorld("stopped")
+	w.fake.Sandboxes = nil
+	m := press(t, w.model(), "s", "down", "enter")
+	if m.ask != nil {
+		t.Errorf("nothing to remove:\n%s", plain(m))
+	}
+	m = press(t, m, "s", "enter") // same profile again
+	if m.ask != nil {
+		t.Error("no switch, no question")
 	}
 }
 
