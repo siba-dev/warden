@@ -281,9 +281,6 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.askDelete()
 	case "s":
 		m.openChooser()
-	case "c":
-		cmd := m.create()
-		return m, cmd
 	case "esc":
 		if m.job != nil {
 			m.job.cancel()

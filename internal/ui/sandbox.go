@@ -15,13 +15,13 @@ import (
 	"github.com/siba-dev/warden/internal/theme"
 )
 
-// This file has the home screen's sandbox work: the project's profile (s), creating its
-// sandbox (c), its sync status, updating (u) and deleting (x) it.
+// This file has the home screen's sandbox work: the project's profile (s), and updating (u)
+// and deleting (x) its sandbox. Running it (enter) is in launch.go.
 
 // chooser is the dialog that picks the selected project's profile. Entry 0 is "none".
 type chooser struct{ cursor int }
 
-// job is a create, update or delete in flight. verb is "creating", "updating" or "removing".
+// job is an update or delete in flight. verb is "updating" or "removing".
 type job struct {
 	seq    int
 	verb   string
@@ -134,47 +134,6 @@ func (m Model) chooserView(w, avail int) string {
 	return lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, t.Frame("Profile", inner, nil, body))
 }
 
-// create starts creating the selected project's sandbox, after checking what can be checked
-// here: a profile that exists, kits in the catalog, a usable name that no other project's
-// sandbox would get, and no sandbox of that name yet.
-func (m *Model) create() tea.Cmd {
-	if len(m.store.Dirs) == 0 || m.sbx == nil {
-		return nil
-	}
-	t, d := m.th, m.store.Dirs[m.cursor]
-	fail := func(s string) tea.Cmd { m.status = t.Err("✕ " + s); return nil }
-	if m.job != nil {
-		return fail("already " + m.job.verb + " " + m.job.name)
-	}
-	pn := m.store.ProfileOf(d)
-	if pn == "" {
-		return fail("this project has no profile: press s to choose one")
-	}
-	p, ok := m.store.Profile(pn)
-	if !ok {
-		return fail("profile " + pn + " was removed: press s to choose another")
-	}
-	if miss := m.store.MissingKits(p); len(miss) > 0 {
-		return fail("profile " + p.Name + " uses kits that are not in the catalog: " + strings.Join(miss, ", "))
-	}
-	name := m.sandboxName(d)
-	if name == "" {
-		return fail("the profile or folder name has no letters or digits for a sandbox name")
-	}
-	if others := m.clashes()[d]; len(others) > 0 {
-		return fail(name + " would also be the sandbox of " + shortList(others) + ": rename a folder or choose another profile")
-	}
-	for _, x := range m.matches[d] {
-		if x.Name == name {
-			return fail(name + " already exists")
-		}
-	}
-
-	spec := specFor(name, d, p)
-	c := m.sbx
-	return m.startJob("creating", name, func(ctx context.Context) error { return createSandbox(ctx, c, "", spec) })
-}
-
 func specFor(name, d string, p config.Profile) sbx.CreateSpec {
 	return sbx.CreateSpec{Name: name, Workload: p.Workload, Project: d, Mixins: append([]string(nil), p.Mixins...)}
 }
@@ -215,7 +174,7 @@ func createSandbox(ctx context.Context, c sbx.Client, old string, spec sbx.Creat
 	return c.Create(ctx, spec)
 }
 
-var pastTense = map[string]string{"creating": "created", "updating": "updated", "removing": "removed"}
+var pastTense = map[string]string{"updating": "updated", "removing": "removed"}
 
 func (m Model) done(msg doneMsg) (tea.Model, tea.Cmd) {
 	if m.job == nil || msg.seq != m.job.seq {
@@ -260,7 +219,7 @@ func (m Model) profileLines(d string, w int) []string {
 		sl[0] = " " + m.statusGlyph(x.Status) + " " + name + " " + t.Dim(x.Status+" ·") + strings.TrimPrefix(sl[0], " "+name)
 		lines = append(lines, sl...)
 	case m.loaded:
-		lines = append(lines, " "+t.Dim(name+" · not created · press enter or c"))
+		lines = append(lines, " "+t.Dim(name+" · not created · press enter to run"))
 	}
 	return lines
 }

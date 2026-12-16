@@ -22,7 +22,7 @@ Built on Bubble Tea v2, Bubbles v2 and Lip Gloss v2 (`charm.land/.../v2`). Use t
 | `internal/kitsync/` | Sandbox names (`<profile>-<folder>`) and name clashes between projects, and whether a sandbox still matches its profile (in sync, out of date with a list of changes, profile removed, unknown), from what `internal/sbx` traced; pure, no `sbx` calls |
 | `internal/config/` | The settings file (`config.json`): projects with their profile, the kit catalog and profiles; load, save, validate, migrate, reset |
 | `internal/theme/` | Colours (light and dark) and shared drawing helpers: frames, lists and panes, selected row, key chips and footer, gradient mark |
-| `internal/ui/` | The root Bubble Tea model, the home (projects) screen with profile assignment and sandbox creation, update and delete (`sandbox.go`, `sync.go`), launching with `enter` (`launch.go`), and the switch to sub-screens |
+| `internal/ui/` | The root Bubble Tea model, the home (projects) screen with profile assignment, sandbox update and delete (`sandbox.go`, `sync.go`), and running with `enter`, which also creates (`launch.go`), and the switch to sub-screens |
 | `internal/ui/dirpicker/` | The directory chooser |
 | `internal/ui/kits/` | The kit catalog screen |
 | `internal/ui/profiles/` | The profiles screen |

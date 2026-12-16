@@ -106,7 +106,7 @@ func TestOtherSandboxesAreLeftAlone(t *testing.T) {
 	w := newSyncWorld("stopped")
 	w.fake.Sandboxes[0].Name = "claude-app" // made by hand, or from another profile
 	m := w.model()
-	if out := plain(m); !strings.Contains(out, "web-dev-app · not created · press enter or c") || !strings.Contains(out, "○ claude-app") || !strings.Contains(out, "c  create") {
+	if out := plain(m); !strings.Contains(out, "web-dev-app · not created · press enter to run") || !strings.Contains(out, "○ claude-app") || strings.Contains(out, "u  update") {
 		t.Fatalf("other sandbox:\n%s", out)
 	}
 	m = press(t, m, "u")
@@ -116,10 +116,6 @@ func TestOtherSandboxesAreLeftAlone(t *testing.T) {
 	m = press(t, m, "x")
 	if m.ask != nil || len(w.removed) != 0 {
 		t.Error("x must not touch a sandbox of another name")
-	}
-	m = press(t, m, "c")
-	if len(w.removed) != 0 || len(w.created) != 1 || w.created[0].Name != "web-dev-app" {
-		t.Errorf("c: removed %v, created %+v", w.removed, w.created)
 	}
 }
 
@@ -146,7 +142,7 @@ func TestSwitchProfileAsksAboutTheOldSandbox(t *testing.T) {
 	if m.ask != nil || len(w.removed) != 0 {
 		t.Fatal("enter keeps it")
 	}
-	if out := plain(m); !strings.Contains(out, "bare-app · not created · press enter or c") {
+	if out := plain(m); !strings.Contains(out, "bare-app · not created · press enter to run") {
 		t.Errorf("after keep:\n%s", out)
 	}
 
@@ -220,3 +216,16 @@ func TestStatusUnknownAndRemovedProfile(t *testing.T) {
 }
 
 func store(m Model) *config.Store { return m.store }
+
+func TestUpdateKeyOnlyWhenOutOfDate(t *testing.T) {
+	w := newSyncWorld("stopped")
+	m := w.model()
+	if out := plain(m); strings.Contains(out, "u  update") || !strings.Contains(out, "x  delete") {
+		t.Errorf("in sync: no u hint:\n%s", out)
+	}
+	w.fake.KitImages[pyKit] = sbx.KitImage{Image: "sbx-kit-src:py-e81f4c6d2b70"}
+	m.sbx = w.fake
+	if out := plain(press(t, m, "r")); !strings.Contains(out, "u  update") {
+		t.Errorf("out of date: u hint:\n%s", out)
+	}
+}

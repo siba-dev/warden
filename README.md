@@ -20,7 +20,7 @@ warden help                                      show help (also -h and --help, 
 
 | Screen | Keys |
 |---|---|
-| Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `enter` run its sandbox (creates it first if needed) · `c` create its sandbox · `u` update its sandbox (asks first) · `x` delete its sandbox (asks first) · `esc` stop a create, update or delete · `r` refresh sandboxes and their status (not shown in the key help, since the list refreshes every 5 seconds) · `p` profiles · `k` kits · `q` quit |
+| Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `enter` run its sandbox (creates it first if needed) · `u` update its sandbox when it is out of date (asks first; shown only then) · `x` delete its sandbox (asks first) · `esc` stop an update or delete · `r` refresh sandboxes and their status (not shown in the key help, since the list refreshes every 5 seconds) · `p` profiles · `k` kits · `q` quit |
 | Update before running | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on run as it is) · `y` update and run · `n` run as it is · `esc` cancel |
 | Update and delete dialogs | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on cancel) · `y` yes · `n` or `esc` cancel |
 | Profile chooser | `↑/↓` move · `enter` choose (`none` clears it) · `esc` cancel |
@@ -66,22 +66,19 @@ warden run . -- --continue      everything after -- goes to the agent
 
 `-p` and `--profile` take the profile's name, ignoring case. A directory that is not a project is not added as one. Warden refuses, before calling `sbx run`, when the profile is missing or uses kits that are not in the catalog, when another project's sandbox would get the same name, and when a sandbox of that name exists for another directory.
 
-### Creating a sandbox from a profile
+### Profiles and sandbox names
 
-Each project can have one profile: press `s` and pick it (or `none`). The Details pane shows it, and the name its sandbox gets: `<profile>-<project folder>`, lower case, with anything other than letters and digits turned into `-`, at most 63 characters. For example, profile `Web dev` on `~/code/warden` gives `web-dev-warden`.
+Each project can have one profile: press `s` and pick it (or `none`). The Details pane shows it, and the name its sandbox gets: `<profile>-<project folder>`, lower case, with anything other than letters and digits turned into `-`, at most 63 characters. For example, profile `Web dev` on `~/code/warden` gives `web-dev-warden`. Press `enter` to create it and run it (see [Running a sandbox](#running-a-sandbox)); there is no separate create key.
 
-Press `c` to create it without attaching (`enter` creates and attaches). Warden first checks every kit of the profile with `sbx kit inspect` (a kit that fails stops it before anything is created), then runs `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...`, without a shell. That can take minutes the first time, while sbx pulls and builds; the status line says so, the rest of warden keeps working, and `esc` stops it (check `sbx ls` afterwards for a half-made sandbox).
-
-Warden refuses to create when:
+Warden refuses to run it when:
 
 - the project has no profile, or its profile was removed (the Details pane shows `◐ removed`),
 - the profile uses a kit that is not in the catalog,
-- **two projects would get the same sandbox name** (same folder name, same profile): both show the clash; rename a folder or pick another profile,
-- a sandbox of that name already exists for the project.
+- **two projects would get the same sandbox name** (same folder name, same profile): both show the clash; rename a folder or pick another profile.
 
 ### Sync status, update and delete
 
-When you select a project, on `r` and after a create, update or delete, warden checks whether the project's sandbox still matches its profile. It does not check on the 5-second poll, because checking runs `sbx kit inspect` on every kit, which may build a local kit. So after you edit a kit or the profile, press `r`. The Details pane shows:
+When you select a project, on `r` and after an update or delete and after running it, warden checks whether the project's sandbox still matches its profile. It does not check on the 5-second poll, because checking runs `sbx kit inspect` on every kit, which may build a local kit. So after you edit a kit or the profile, press `r`. The Details pane shows:
 
 - `✓ in sync`: every kit builds to the image the sandbox was built from.
 - `⟳ out of date · press u`, with what changed: a kit's content (a local kit's built image, or the digest a registry tag points to), a mixin added or removed, the mixins' order, or the workload.

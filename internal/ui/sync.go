@@ -144,7 +144,7 @@ func (m *Model) askUpdate() {
 	}
 	old, ok := m.target(d)
 	if !ok {
-		fail("no sandbox " + name + " to update: press c to create it")
+		fail("no sandbox " + name + " to update: press enter to create and run it")
 		return
 	}
 	a := &ask{verb: "update", dir: d, old: old, newName: name}
@@ -287,17 +287,21 @@ func (m Model) askView(w, avail int) string {
 }
 
 // sandboxKeys are the key hints for the selected project's sandbox, only those that apply:
-// enter (run) whenever the project has a sandbox name, c without a sandbox, u and x with one.
+// enter (run) whenever the project has a sandbox name, x with a sandbox, and u only when the
+// last check found it out of date.
 func (m Model) sandboxKeys() [][2]string {
 	if len(m.store.Dirs) == 0 || !m.loaded {
 		return nil
 	}
 	d := m.store.Dirs[m.cursor]
 	if _, ok := m.target(d); ok {
-		return [][2]string{{"enter", "run"}, {"u", "update"}, {"x", "delete"}}
+		if s := m.syncs[d]; s != nil && s.done && s.name == m.sandboxName(d) && s.st.State == kitsync.OutOfDate {
+			return [][2]string{{"enter", "run"}, {"u", "update"}, {"x", "delete"}}
+		}
+		return [][2]string{{"enter", "run"}, {"x", "delete"}}
 	}
 	if m.sandboxName(d) != "" {
-		return [][2]string{{"enter", "run"}, {"c", "create"}}
+		return [][2]string{{"enter", "run"}}
 	}
 	return nil
 }

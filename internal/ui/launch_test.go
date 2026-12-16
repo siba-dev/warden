@@ -23,7 +23,7 @@ func TestEnterLaunchesTheProjectsSandbox(t *testing.T) {
 	if err := store.Assign(appDir, "Web dev"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(plain(m), "enter run") {
+	if !strings.Contains(plain(m), "enter  run") {
 		t.Errorf("key help should offer enter:\n%s", plain(m))
 	}
 	if _, cmd = m.key(key("enter")); cmd == nil {
