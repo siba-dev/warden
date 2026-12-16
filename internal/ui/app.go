@@ -87,12 +87,13 @@ type Model struct {
 	fetching      bool                     // an `sbx ls` is in flight
 	quitArm       int                      // non-zero while a second ctrl+c will quit; identifies the timer that disarms it
 	quitSeq       int
-	chooser       *chooser              // non-nil while picking the selected project's profile
-	job           *job                  // non-nil while a sandbox is being created, updated or removed
-	ask           *ask                  // non-nil while confirming an update or a delete
-	seq           int                   // numbers jobs and sync checks, so a stale result is ignored
-	syncs         map[string]*syncState // the last sync check per project directory
-	syncAfterLoad bool                  // check the selected project's sandbox when the next sbx ls arrives
+	chooser       *chooser                                        // non-nil while picking the selected project's profile
+	job           *job                                            // non-nil while a sandbox is being created, updated or removed
+	ask           *ask                                            // non-nil while confirming an update or a delete
+	seq           int                                             // numbers jobs and sync checks, so a stale result is ignored
+	syncs         map[string]*syncState                           // the last sync check per project directory
+	syncAfterLoad bool                                            // check the selected project's sandbox when the next sbx ls arrives
+	exec          func(tea.ExecCommand, tea.ExecCallback) tea.Cmd // hands the terminal over; nil is tea.Exec (tests replace it)
 	w, h          int
 }
 
@@ -317,6 +318,9 @@ func (m Model) View() tea.View {
 	case m.ask != nil:
 		body = m.askView(w, avail)
 		keys = [][2]string{{"←→", "choose"}, {"enter", "confirm"}, {"y/n", "yes/cancel"}}
+		if m.ask.verb == "run" {
+			keys = [][2]string{{"←→", "choose"}, {"enter", "confirm"}, {"y", "update"}, {"n", "run as it is"}, {"esc", "cancel"}}
+		}
 	case m.confirm:
 		d := m.store.Dirs[m.cursor]
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, t.Frame("Remove project?", min(w-2, 56), nil, []string{

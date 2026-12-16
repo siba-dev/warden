@@ -150,16 +150,34 @@ func tildes(dirs []string) string {
 	return strings.Join(out, ", ")
 }
 
+// Options say how Start talks to the user.
+type Options struct {
+	// Say reports warden's own progress.
+	Say func(string)
+	// Update is asked whether to update an existing sandbox that is out of date with its
+	// profile (st lists what changed) before attaching. Updating recreates it: everything
+	// outside the workspace is lost. nil: do not check, attach as it is.
+	Update func(name string, st kitsync.Status, running bool) bool
+	// Recreate updates an existing sandbox without checking or asking (the caller asked already).
+	Recreate bool
+}
+
 // Prepare asks sbx whether the plan's sandbox exists. It refuses when a sandbox of that name
-// belongs to another directory. For a sandbox it will create, it checks every kit with
-// `sbx kit inspect` first, so a broken kit stops it before anything is made; say reports that,
-// since it can take a while.
-func Prepare(ctx context.Context, c sbx.Client, p *Plan, say func(string)) error {
+// belongs to another directory. When it exists, it checks whether it still matches its profile
+// and asks o.Update whether to update it. Before creating or recreating a sandbox it checks
+// every kit with `sbx kit inspect`, so a broken kit stops it before anything is removed or made;
+// an update then removes the old sandbox, and Spec.Exists is false so `sbx run` creates it again.
+func Prepare(ctx context.Context, c sbx.Client, p *Plan, o Options) error {
+	say := o.Say
+	if say == nil {
+		say = func(string) {}
+	}
 	list, err := c.List(ctx)
 	if err != nil {
 		return err
 	}
-	for _, x := range list {
+	var cur *sbx.Sandbox
+	for i, x := range list {
 		if x.Name != p.Spec.Name {
 			continue
 		}
@@ -170,8 +188,27 @@ func Prepare(ctx context.Context, c sbx.Client, p *Plan, say func(string)) error
 			}
 			return fmt.Errorf("a sandbox named %s already exists for %s: remove it with sbx rm %s, or rename the folder", x.Name, where, x.Name)
 		}
-		p.Spec.Exists = true
-		return nil
+		cur = &list[i]
+	}
+	recreate := false
+	if cur != nil {
+		recreate = o.Recreate
+		if !recreate && o.Update != nil {
+			say("Checking whether " + cur.Name + " matches profile " + p.Profile.Name + "…")
+			switch st := kitsync.Gather(ctx, c, cur.Name, p.Profile); st.State {
+			case kitsync.OutOfDate:
+				recreate = o.Update(cur.Name, st, cur.Status == "running")
+			case kitsync.Unknown:
+				say("Its status is unknown (" + st.Reason + "); attaching to it as it is.")
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+		}
+		if !recreate {
+			p.Spec.Exists = true
+			return nil
+		}
 	}
 	say("Checking the kits of profile " + p.Profile.Name + "…")
 	for _, id := range append([]string{p.Spec.Workload}, p.Spec.Mixins...) {
@@ -182,14 +219,24 @@ func Prepare(ctx context.Context, c sbx.Client, p *Plan, say func(string)) error
 			return fmt.Errorf("kit %s: %w", config.Tilde(id), err)
 		}
 	}
+	if recreate {
+		say("Removing " + cur.Name + " to create it again from profile " + p.Profile.Name + "…")
+		if err := c.Remove(ctx, cur.Name); err != nil {
+			return fmt.Errorf("removing %s: %w", cur.Name, err)
+		}
+	}
+	p.Spec.Exists = false
 	return nil
 }
 
-// Start prepares the plan and runs `sbx run` on the given terminal streams until the agent
-// exits. say reports warden's own progress.
-func Start(ctx context.Context, c sbx.Client, p Plan, say func(string), in io.Reader, out, errw io.Writer) error {
-	if err := Prepare(ctx, c, &p, say); err != nil {
+// Start prepares the plan and runs `sbx run` on the given terminal streams until the agent exits.
+func Start(ctx context.Context, c sbx.Client, p Plan, o Options, in io.Reader, out, errw io.Writer) error {
+	if err := Prepare(ctx, c, &p, o); err != nil {
 		return err
+	}
+	say := o.Say
+	if say == nil {
+		say = func(string) {}
 	}
 	if p.Spec.Exists {
 		say("Attaching to " + p.Spec.Name + "…")
@@ -197,4 +244,24 @@ func Start(ctx context.Context, c sbx.Client, p Plan, say func(string), in io.Re
 		say("Creating " + p.Spec.Name + " from profile " + p.Profile.Name + ", then attaching…")
 	}
 	return c.Run(ctx, p.Spec, in, out, errw)
+}
+
+// ReadLine reads one line (an answer to a question) a byte at a time, so nothing after it is
+// taken from what the agent reads next. A trailing \r is dropped.
+func ReadLine(r io.Reader) string {
+	var b []byte
+	one := make([]byte, 1)
+	for {
+		n, err := r.Read(one)
+		if n == 1 {
+			if one[0] == '\n' {
+				break
+			}
+			b = append(b, one[0])
+		}
+		if err != nil {
+			break
+		}
+	}
+	return strings.TrimSuffix(string(b), "\r")
 }

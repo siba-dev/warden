@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/siba-dev/warden/internal/sbx"
 )
 
@@ -64,5 +66,78 @@ func TestBackFromLaunch(t *testing.T) {
 		if out := plain(got.(Model)); !strings.Contains(out, c.want) {
 			t.Errorf("%v: want %q in\n%s", c.err, c.want, out)
 		}
+	}
+}
+
+// captureExec makes m record the launch it would hand the terminal to, instead of doing it.
+func captureExec(m *Model, got **launchCmd) {
+	m.exec = func(c tea.ExecCommand, _ tea.ExecCallback) tea.Cmd {
+		*got = c.(*launchCmd)
+		return func() tea.Msg { return nil }
+	}
+}
+
+func TestEnterAsksToUpdateAnOutOfDateSandbox(t *testing.T) {
+	w := newSyncWorld("running")
+	w.fake.KitImages[pyKit] = sbx.KitImage{Image: "sbx-kit-src:py-e81f4c6d2b70"}
+	for _, c := range []struct {
+		key      string
+		run      bool
+		recreate bool
+	}{
+		{"y", true, true},
+		{"n", true, false},
+		{"enter", true, false}, // starts on "Run as it is"
+		{"esc", false, false},
+	} {
+		m := w.model()
+		var got *launchCmd
+		captureExec(&m, &got)
+		m = press(t, m, "enter")
+		out := plain(m)
+		for _, want := range []string{"Update before running?", "web-dev-app is out of date", "py: changed", "Update and run", "Run as it is", "will be stopped"} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("dialog missing %q:\n%s", want, out)
+			}
+		}
+		m = press(t, m, c.key)
+		if m.ask != nil || (got != nil) != c.run || (got != nil && (got.o.Recreate != c.recreate || got.o.Update != nil)) {
+			t.Errorf("%s: ask %v, launch %+v", c.key, m.ask, got)
+		}
+	}
+}
+
+func TestEnterOnAnInSyncSandboxRunsWithoutAsking(t *testing.T) {
+	m := newSyncWorld("stopped").model()
+	var got *launchCmd
+	captureExec(&m, &got)
+	m = press(t, m, "enter")
+	if m.ask != nil || got == nil || got.o.Recreate || got.o.Update != nil {
+		t.Errorf("ask %v, launch %+v", m.ask, got)
+	}
+}
+
+func TestEnterBeforeTheCheckAsksOnTheTerminal(t *testing.T) {
+	w := newSyncWorld("stopped")
+	w.fake.KitImages[pyKit] = sbx.KitImage{Image: "sbx-kit-src:py-e81f4c6d2b70"}
+	var ran []sbx.RunSpec
+	w.fake.Ran = &ran
+	m := New(w.store, w.fake)
+	m = settle(m, m.fetch()) // the sandbox list, but not the sync check yet
+	m.syncs = nil
+	var got *launchCmd
+	captureExec(&m, &got)
+	if m = press(t, m, "enter"); got == nil || got.o.Update == nil {
+		t.Fatalf("launch %+v", got)
+	}
+	var out bytes.Buffer
+	got.SetStdin(strings.NewReader("y\n"))
+	got.SetStdout(&out)
+	got.SetStderr(&out)
+	if err := got.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Update web-dev-app now? [y/N]") || len(ran) != 1 || ran[0].Exists || len(w.removed) != 1 {
+		t.Errorf("ran %+v, removed %v, said:\n%s", ran, w.removed, out.String())
 	}
 }

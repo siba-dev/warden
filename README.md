@@ -21,6 +21,7 @@ warden help                                      show help (also -h and --help, 
 | Screen | Keys |
 |---|---|
 | Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `enter` run its sandbox (creates it first if needed) · `c` create its sandbox · `u` update its sandbox (asks first) · `x` delete its sandbox (asks first) · `esc` stop a create, update or delete · `r` refresh sandboxes and their status · `p` profiles · `k` kits · `q` quit |
+| Update before running | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on run as it is) · `y` update and run · `n` run as it is · `esc` cancel |
 | Update and delete dialogs | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on cancel) · `y` yes · `n` or `esc` cancel |
 | Profile chooser | `↑/↓` move · `enter` choose (`none` clears it) · `esc` cancel |
 | First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
@@ -48,7 +49,7 @@ The Details pane lists the `sbx` sandboxes whose workspace is the selected proje
 
 - If the sandbox `<profile>-<folder>` exists, warden attaches to it: `sbx run --name NAME`. A stopped sandbox is started.
 - If not, warden checks every kit of the profile with `sbx kit inspect` and then lets `sbx run --name NAME WORKLOAD PROJECT --kit MIXIN ...` create it and attach. The first run can take minutes while sbx pulls and builds; its progress is shown in the terminal.
-- It does not check whether an existing sandbox still matches its profile. Open the TUI to see that, and `u` to update.
+- Before attaching to an existing sandbox, warden checks whether it still matches its profile (as in [Sync status](#sync-status-update-and-delete)). When it is out of date, warden lists what changed and asks whether to update it first: `Update and run` recreates it (`sbx rm --force`, then `sbx run` creates it again, after checking every kit; everything outside the workspace is lost) and attaches; `Run as it is` attaches to it unchanged. In the TUI the question is a dialog when the status is already known (it starts on `Run as it is`; `y` updates, `n` runs as it is, `esc` cancels), and otherwise it is asked on the terminal after `enter`. `warden run` asks on the terminal (`[y/N]`); without a terminal it does not ask and attaches as it is. A sandbox whose status is unknown is attached as it is.
 
 `warden run` picks the directory and profile like this:
 

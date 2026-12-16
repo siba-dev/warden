@@ -3,6 +3,7 @@ package launch
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/siba-dev/warden/internal/config"
+	"github.com/siba-dev/warden/internal/kitsync"
 	"github.com/siba-dev/warden/internal/sbx"
 )
 
@@ -137,7 +139,7 @@ func TestStartCreatesWhenMissing(t *testing.T) {
 	p, _ := Resolve(w.store, w.app, "")
 	p.Spec.AgentArgs = []string{"--continue"}
 	f := sbx.Fake{KitImages: okKits(w), Ran: &ran}
-	if err := Start(context.Background(), f, p, func(s string) { said = append(said, s) }, nil, nil, nil); err != nil {
+	if err := Start(context.Background(), f, p, Options{Say: func(s string) { said = append(said, s) }}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(ran) != 1 || ran[0].Exists || ran[0].Name != "web-dev-app" || !reflect.DeepEqual(ran[0].AgentArgs, []string{"--continue"}) {
@@ -154,7 +156,7 @@ func TestStartAttachesWhenItExists(t *testing.T) {
 	p, _ := Resolve(w.store, w.app, "")
 	// No kit images: an existing sandbox is attached without checking kits.
 	f := sbx.Fake{Ran: &ran, Sandboxes: []sbx.Sandbox{{Name: "web-dev-app", Workspaces: []string{w.app}}}}
-	if err := Start(context.Background(), f, p, func(string) {}, nil, nil, nil); err != nil {
+	if err := Start(context.Background(), f, p, Options{}, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(ran) != 1 || !ran[0].Exists {
@@ -179,9 +181,116 @@ func TestStartRefusals(t *testing.T) {
 	} {
 		var ran []sbx.RunSpec
 		c.f.Ran = &ran
-		err := Start(context.Background(), c.f, p, func(string) {}, nil, nil, nil)
+		err := Start(context.Background(), c.f, p, Options{}, nil, nil, nil)
 		if err == nil || !strings.Contains(err.Error(), c.want) || len(ran) != 0 {
 			t.Errorf("%s: err = %v, ran %v", c.name, err, ran)
 		}
+	}
+}
+
+const (
+	claudeDigest = "sha256:cf5c935feb40b054392a6ff5855e83250cf229a539cd5c1cb2618743ed2f2522"
+	pyDigest     = "sha256:bfdf2bd945a28f1cb35997fe420ed23615b00819a20158cdc661cdf0b0a6f01a"
+	newDigest    = "sha256:923e7a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"
+)
+
+// existing is sandbox web-dev-app of w.app, built from sbx/claude and w.pyKit. With edited
+// set, the py kit builds to a new image now, so the sandbox is out of date.
+func existing(w world, edited bool, ran *[]sbx.RunSpec, removed *[]string) sbx.Fake {
+	py := sbx.KitImage{Image: "sbx-kit-src:py-9eb78e1eae6a"}
+	if edited {
+		py.Image = "sbx-kit-src:py-e81f4c6d2b70"
+	}
+	return sbx.Fake{
+		Ran: ran, Removed: removed,
+		Sandboxes: []sbx.Sandbox{{Name: "web-dev-app", Status: "running", Workspaces: []string{w.app}}},
+		Inspected: map[string]sbx.Inspect{"web-dev-app": {
+			Name: "web-dev-app", Image: "sandbox-kit-assembled:0b93ad1254685ade",
+			Kits: []string{"docker.io/sbx/claude@" + claudeDigest, w.pyKit},
+		}},
+		TemplateList: []sbx.Template{
+			{Repository: "docker.io/library/sandbox-kit-assembled", Tag: "0b93ad1254685ade-kit-0", Digest: claudeDigest},
+			{Repository: "docker.io/library/sandbox-kit-assembled", Tag: "0b93ad1254685ade-kit-1", Digest: pyDigest},
+			{Repository: "docker.io/library/sbx-kit-src", Tag: "py-9eb78e1eae6a", Digest: pyDigest},
+			{Repository: "docker.io/library/sbx-kit-src", Tag: "py-e81f4c6d2b70", Digest: newDigest},
+		},
+		KitImages: map[string]sbx.KitImage{
+			"sbx/claude": {Image: "docker.io/sbx/claude@" + claudeDigest, Digest: claudeDigest},
+			w.pyKit:      py,
+		},
+	}
+}
+
+func TestStartAsksToUpdateAnOutOfDateSandbox(t *testing.T) {
+	w := newWorld(t)
+	p, _ := Resolve(w.store, w.app, "")
+	for _, yes := range []bool{true, false} {
+		var ran []sbx.RunSpec
+		var removed []string
+		var asked []string
+		o := Options{Update: func(name string, st kitsync.Status, running bool) bool {
+			asked = append(asked, name)
+			if len(st.Changes) != 1 || !running {
+				t.Errorf("asked with %+v, running %v", st, running)
+			}
+			return yes
+		}}
+		if err := Start(context.Background(), existing(w, true, &ran, &removed), p, o, nil, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		if len(asked) != 1 || len(ran) != 1 {
+			t.Fatalf("yes=%v: asked %v, ran %+v", yes, asked, ran)
+		}
+		if yes && (!reflect.DeepEqual(removed, []string{"web-dev-app"}) || ran[0].Exists) {
+			t.Errorf("update: removed %v, ran %+v", removed, ran)
+		}
+		if !yes && (len(removed) != 0 || !ran[0].Exists) {
+			t.Errorf("as it is: removed %v, ran %+v", removed, ran)
+		}
+	}
+}
+
+func TestStartDoesNotAskWhenInSync(t *testing.T) {
+	w := newWorld(t)
+	p, _ := Resolve(w.store, w.app, "")
+	var ran []sbx.RunSpec
+	o := Options{Update: func(string, kitsync.Status, bool) bool { t.Error("asked about an in-sync sandbox"); return true }}
+	if err := Start(context.Background(), existing(w, false, &ran, nil), p, o, nil, nil, nil); err != nil || len(ran) != 1 || !ran[0].Exists {
+		t.Errorf("ran %+v, %v", ran, err)
+	}
+}
+
+func TestStartRecreatesWithoutAsking(t *testing.T) {
+	w := newWorld(t)
+	p, _ := Resolve(w.store, w.app, "")
+	var ran []sbx.RunSpec
+	var removed []string
+	if err := Start(context.Background(), existing(w, false, &ran, &removed), p, Options{Recreate: true}, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 1 || len(ran) != 1 || ran[0].Exists {
+		t.Errorf("removed %v, ran %+v", removed, ran)
+	}
+}
+
+func TestUpdateStopsOnABrokenKitBeforeRemoving(t *testing.T) {
+	w := newWorld(t)
+	p, _ := Resolve(w.store, w.app, "")
+	var ran []sbx.RunSpec
+	var removed []string
+	f := existing(w, false, &ran, &removed)
+	delete(f.KitImages, w.pyKit)
+	if err := Start(context.Background(), f, p, Options{Recreate: true}, nil, nil, nil); err == nil || len(removed) != 0 || len(ran) != 0 {
+		t.Errorf("err %v, removed %v, ran %v", err, removed, ran)
+	}
+}
+
+func TestReadLine(t *testing.T) {
+	r := strings.NewReader("yes\r\nrest")
+	if got := ReadLine(r); got != "yes" {
+		t.Errorf("got %q", got)
+	}
+	if rest, _ := io.ReadAll(r); string(rest) != "rest" {
+		t.Errorf("ReadLine took %q too far", rest)
 	}
 }
