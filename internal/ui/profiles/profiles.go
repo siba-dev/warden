@@ -240,8 +240,12 @@ func (m Model) submit() Model {
 	return m
 }
 
-// View returns the body, avail rows tall and w cells wide, the key help and a status.
-func (m Model) View(w, avail int) (body string, keys [][2]string, status string) {
+// Typing reports whether a text field has the keys, so letters such as q are typed, not commands.
+func (m Model) Typing() bool { return m.mode == editing }
+
+// View returns the body, avail rows tall and w cells wide, the key help (the keys that switch
+// screens in right) and a status.
+func (m Model) View(w, avail int) (body string, keys, right [][2]string, status string) {
 	t := m.th
 	switch {
 	case m.mode == editing:
@@ -252,13 +256,13 @@ func (m Model) View(w, avail int) (body string, keys [][2]string, status string)
 		case fMixins:
 			keys = append([][2]string{{"space", "toggle"}}, keys...)
 		}
-		return m.formView(w, avail), keys, ""
+		return m.formView(w, avail), keys, nil, ""
 	case m.mode == confirming:
 		p := m.store.Profiles[m.cursor]
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, t.Frame("Remove profile?", min(w-2, 56), nil, form.Fit([]string{
 			"", " " + p.Name, " " + t.Dim("Its kits stay in the catalog."), "",
 			" " + t.Choice("y", "Remove", m.confirmRemove, t.Danger) + "   " + t.Choice("n", "Keep", !m.confirmRemove, t.Accent), ""}, avail-2)))
-		return body, [][2]string{{"←→", "choose"}, {"enter", "confirm"}, {"y/n", "remove/keep"}}, ""
+		return body, [][2]string{{"←→", "choose"}, {"enter", "confirm"}, {"y/n", "remove/keep"}}, nil, ""
 	case len(m.store.Profiles) == 0:
 		return m.emptyView(w, avail)
 	}
@@ -267,22 +271,22 @@ func (m Model) View(w, avail int) (body string, keys [][2]string, status string)
 		names[i] = p.Name
 	}
 	body = t.Panes("Profiles", names, m.cursor, "Details", m.details(), w, avail-2)
-	return body, [][2]string{{"↑↓", "move"}, {"a", "add"}, {"e", "edit"}, {"d", "remove"}, {"k", "kits"}, {"esc", "back"}}, m.status
+	return body, [][2]string{{"↑↓", "move"}, {"a", "add"}, {"e", "edit"}, {"d", "remove"}, {"esc", "back"}}, [][2]string{{"k", "kits"}}, m.status
 }
 
-func (m Model) emptyView(w, avail int) (string, [][2]string, string) {
+func (m Model) emptyView(w, avail int) (string, [][2]string, [][2]string, string) {
 	t := m.th
 	lines := []string{t.Bold("No profiles yet"), "", t.Dim("A profile is one workload kit (the agent) plus any mixins."), ""}
-	keys := [][2]string{{"a", "add a profile"}, {"k", "kits"}, {"esc", "back"}}
+	keys := [][2]string{{"a", "add a profile"}, {"esc", "back"}}
 	if len(m.workloads()) == 0 {
 		lines = append(lines, t.Warn("Add a workload kit first: ")+t.Dim("press ")+t.Button(" k ")+t.Dim(" to open the kit catalog"),
 			t.Dim("for example sbx/claude, as type workload"))
-		keys = [][2]string{{"k", "add a kit"}, {"esc", "back"}}
+		keys = [][2]string{{"esc", "back"}}
 	} else {
 		lines = append(lines, t.Dim("Press ")+t.Button(" a ")+t.Dim(" to create your first profile"))
 	}
 	body := lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, lipgloss.JoinVertical(lipgloss.Center, form.Fit(lines, avail)...))
-	return body, keys, m.status
+	return body, keys, [][2]string{{"k", "kits"}}, m.status
 }
 
 func (m Model) details() []string {

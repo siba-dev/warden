@@ -26,13 +26,13 @@ warden help                                      show help (also -h and --help, 
 | Profile chooser | `↑/↓` move · `enter` choose (`none` clears it) · `esc` cancel |
 | First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
 
-On the project list and the first-run screen, the keys that leave it (`p` profiles, `k` kits, `q` quit) sit on the right of the key help.
+The key help puts the keys that switch screens (`p` profiles, `k` kits) on the right, and `q` quit last, on every screen and dialog. `q` quits from anywhere except a text field in the kit and profile forms; there the key help offers `ctrl+c` (twice) instead.
 | Kits | `↑/↓` move · `a` add · `e` edit name and description · `d` remove (asks first) · `p` profiles · `esc` back |
 | Profiles | `↑/↓` move · `a` add · `e` edit · `d` remove (asks first) · `k` kits · `esc` back |
 | Kit and profile forms | `tab`/`shift+tab` (or `↑/↓`) next/previous field · `←/→` choose the kit type or the profile's workload · `space` tick a mixin · `enter` save · `esc` cancel |
 | Directory chooser | `↑/↓` move · `→`/`enter` open · `←`/`backspace` up · `space` choose this directory · `.` toggle hidden · `esc` cancel |
 | Remove dialogs (projects, kits, profiles) | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on keep) · `y` remove · `n` or `esc` keep |
-| Anywhere | `ctrl+c` twice within 2 seconds to exit (the first press shows a hint) |
+| Anywhere | `q` quits (except while typing in a form) · `ctrl+c` twice within 2 seconds to exit (the first press shows a hint) |
 
 The directory chooser is built in rather than native, so it looks and behaves the same on every OS. It shows directories only and starts in your home directory.
 

@@ -290,8 +290,12 @@ func (m Model) usedBy(id string) []string {
 	return out
 }
 
-// View returns the body, avail rows tall and w cells wide, the key help and a status.
-func (m Model) View(w, avail int) (body string, keys [][2]string, status string) {
+// Typing reports whether a text field has the keys, so letters such as q are typed, not commands.
+func (m Model) Typing() bool { return m.mode == editing }
+
+// View returns the body, avail rows tall and w cells wide, the key help (the keys that switch
+// screens in right) and a status.
+func (m Model) View(w, avail int) (body string, keys, right [][2]string, status string) {
 	t := m.th
 	switch {
 	case m.mode == editing:
@@ -299,13 +303,13 @@ func (m Model) View(w, avail int) (body string, keys [][2]string, status string)
 		if m.adding && m.form.Focus() == fKind {
 			keys = append([][2]string{{"←→", "type"}}, keys...)
 		}
-		return m.formView(w, avail), keys, ""
+		return m.formView(w, avail), keys, nil, ""
 	case m.mode == confirming:
 		k := m.store.Kits[m.cursor]
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, t.Frame("Remove kit?", min(w-2, 56), nil, form.Fit([]string{
 			"", " " + k.Name, " " + t.Dim(config.Tilde(k.ID)), " " + t.Dim("The kit itself is not touched."), "",
 			" " + t.Choice("y", "Remove", m.confirmRemove, t.Danger) + "   " + t.Choice("n", "Keep", !m.confirmRemove, t.Accent), ""}, avail-2)))
-		return body, [][2]string{{"←→", "choose"}, {"enter", "confirm"}, {"y/n", "remove/keep"}}, ""
+		return body, [][2]string{{"←→", "choose"}, {"enter", "confirm"}, {"y/n", "remove/keep"}}, nil, ""
 	case len(m.store.Kits) == 0:
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, lipgloss.JoinVertical(lipgloss.Center, form.Fit([]string{
 			t.Bold("No kits yet"), "",
@@ -313,14 +317,14 @@ func (m Model) View(w, avail int) (body string, keys [][2]string, status string)
 			t.Dim("A mixin adds tools, settings or network access to it."),
 			t.Dim("Profiles pick one workload and any mixins from this catalog."), "",
 			t.Dim("Press ") + t.Button(" a ") + t.Dim(" to add your first kit")}, avail)...))
-		return body, [][2]string{{"a", "add a kit"}, {"p", "profiles"}, {"esc", "back"}}, m.status
+		return body, [][2]string{{"a", "add a kit"}, {"esc", "back"}}, [][2]string{{"p", "profiles"}}, m.status
 	}
 	names := make([]string, len(m.store.Kits))
 	for i, k := range m.store.Kits {
 		names[i] = k.Name + " · " + kindLabel(k.Kind)
 	}
 	body = t.Panes("Kits", names, m.cursor, "Details", m.details(theme.DetailsWidth(w)), w, avail-2)
-	return body, [][2]string{{"↑↓", "move"}, {"a", "add"}, {"e", "edit"}, {"d", "remove"}, {"p", "profiles"}, {"esc", "back"}}, m.status
+	return body, [][2]string{{"↑↓", "move"}, {"a", "add"}, {"e", "edit"}, {"d", "remove"}, {"esc", "back"}}, [][2]string{{"p", "profiles"}}, m.status
 }
 
 func (m Model) details(w int) []string {
