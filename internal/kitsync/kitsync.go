@@ -74,16 +74,19 @@ type Current struct {
 // Input is everything Check compares.
 type Input struct {
 	Profile    *config.Profile    // nil: the profile was removed
-	Applied    []sbx.AppliedKit   // from sbx.AppliedKits, in -kit-N order
+	Refs       []string           // `sbx inspect`'s kits: the workload, then the mixins in order
+	Applied    []sbx.AppliedKit   // from sbx.AppliedKits: the digests of the sandbox's kit images
 	AppliedErr error              // from sbx.AppliedKits
 	Current    map[string]Current // by catalog kit ID, for every kit of the profile
 	Templates  []sbx.Template     // `sbx template ls`
 }
 
-// Check compares a sandbox with its profile. Kits are matched by position: -kit-0 is the
-// workload, the rest are the mixins in order, as `sbx create WORKLOAD PROJECT --kit ...` builds
-// them. Each position is checked against the reference `sbx inspect` lists for it before
-// digests are compared. Anything it cannot follow makes the whole status Unknown.
+// Check compares a sandbox with its profile in two parts. Which kits it has comes from Refs:
+// the first is the workload, the rest are the mixins in order, each matched to a profile kit
+// by its reference. Whether a kit's content changed comes from the digests: a kit is unchanged
+// when what it builds to now is one of the sandbox's kit images (or, for a registry kit that
+// sbx lists pinned, the pinned digest). The -kit-N images are not in Refs' order, so they are
+// never paired by position. Anything it cannot follow makes the whole status Unknown.
 func Check(in Input) Status {
 	if in.Profile == nil {
 		return Status{State: ProfileRemoved}
@@ -91,7 +94,7 @@ func Check(in Input) Status {
 	if in.AppliedErr != nil {
 		return unknown(in.AppliedErr.Error())
 	}
-	if len(in.Applied) == 0 {
+	if len(in.Applied) == 0 || len(in.Refs) == 0 {
 		return unknown("the sandbox has no kits")
 	}
 	p := in.Profile
@@ -106,18 +109,21 @@ func Check(in Input) Status {
 	}
 
 	var changes []Change
-	// Workload: position 0.
-	w := in.Applied[0]
+	built := map[string]bool{}
+	for _, a := range in.Applied {
+		built[a.Digest] = true
+	}
+	w := in.Refs[0]
 	if !in.same(w, p.Workload) {
 		changes = append(changes, Change{WorkloadChanged, p.Workload})
-	} else if ch, err := in.changed(w, p.Workload); err != nil {
+	} else if ch, err := in.changed(w, p.Workload, built); err != nil {
 		return unknown(err.Error())
 	} else if ch {
 		changes = append(changes, Change{KitChanged, p.Workload})
 	}
 
-	// Mixins: positions 1..n. Match each applied mixin to a profile mixin by reference.
-	applied := in.Applied[1:]
+	// Mixins: match each of the sandbox's mixins to a profile mixin by reference.
+	applied := in.Refs[1:]
 	matched := make([]string, len(applied)) // profile mixin ID per applied mixin, "" if none
 	used := map[string]bool{}
 	for i, a := range applied {
@@ -132,11 +138,11 @@ func Check(in Input) Status {
 	for i, a := range applied {
 		id := matched[i]
 		if id == "" {
-			changes = append(changes, Change{KitRemoved, a.Ref})
+			changes = append(changes, Change{KitRemoved, a})
 			continue
 		}
 		order = append(order, id)
-		ch, err := in.changed(a, id)
+		ch, err := in.changed(a, id, built)
 		if err != nil {
 			return unknown(err.Error())
 		}
@@ -164,43 +170,44 @@ func Check(in Input) Status {
 
 func unknown(reason string) Status { return Status{State: Unknown, Reason: reason} }
 
-// same reports whether the applied kit a is the catalog kit id. `sbx inspect` lists a registry
-// kit by its reference pinned by digest, and a local kit by its path (sbx v0.55.0) or its kit
-// name (v0.56.0); the name is read from the kit's current source tag.
-func (in Input) same(a sbx.AppliedKit, id string) bool {
-	if a.Ref == "" {
+// same reports whether ref, a kit as `sbx inspect` lists it, is the catalog kit id. sbx lists a
+// registry kit by its reference (the workload pinned by digest, a mixin as given on sbx
+// v0.55.0), and a local kit by its path (sbx v0.55.0) or its kit name (v0.56.0); the name is
+// read from the kit's current source tag.
+func (in Input) same(ref, id string) bool {
+	if ref == "" {
 		return false
 	}
-	if a.Ref == id {
+	if ref == id {
 		return true
 	}
 	cur := in.Current[id].Image
 	if cur.Local() {
-		if samePath(a.Ref, id) {
+		if samePath(ref, id) {
 			return true
 		}
 		name, ok := srcName(cur.Image)
-		return ok && a.Ref == name
+		return ok && ref == name
 	}
-	return a.Pinned() != "" && registryRepo(a.Ref) == registryRepo(id)
+	return !filepath.IsAbs(ref) && registryRepo(ref) == registryRepo(id)
 }
 
-// changed reports whether kit id builds to another image now than a was built from.
-func (in Input) changed(a sbx.AppliedKit, id string) (bool, error) {
+// changed reports whether kit id, listed as ref, builds to an image now that the sandbox was not
+// built from. built holds the digests of the sandbox's kit images.
+func (in Input) changed(ref, id string, built map[string]bool) (bool, error) {
 	cur := in.Current[id].Image
 	now, ok := sbx.CurrentDigest(cur, in.Templates)
 	if cur.Local() {
 		// No built image for the current source: sbx has not built it, so it changed.
-		return !ok || now != a.Digest, nil
+		return !ok || !built[now], nil
 	}
 	if !ok {
 		return false, fmt.Errorf("%s: sbx reports no digest", id)
 	}
-	was := a.Pinned()
-	if was == "" {
-		was = a.Digest
+	if pin := sbx.Pinned(ref); pin != "" {
+		return now != pin, nil
 	}
-	return now != was, nil
+	return !built[now], nil
 }
 
 var srcTag = regexp.MustCompile(`^(.+)-[0-9a-f]{12}$`)

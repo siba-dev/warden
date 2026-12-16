@@ -87,6 +87,12 @@ type Model struct {
 	fetching      bool                     // an `sbx ls` is in flight
 	quitArm       int                      // non-zero while a second ctrl+c will quit; identifies the timer that disarms it
 	quitSeq       int
+	chooser       *chooser              // non-nil while picking the selected project's profile
+	job           *job                  // non-nil while a sandbox is being created, updated or removed
+	ask           *ask                  // non-nil while confirming an update or a delete
+	seq           int                   // numbers jobs and sync checks, so a stale result is ignored
+	syncs         map[string]*syncState // the last sync check per project directory
+	syncAfterLoad bool                  // check the selected project's sandbox when the next sbx ls arrives
 	w, h          int
 }
 
@@ -150,7 +156,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.fetching, m.loaded, m.sbxErr = false, true, msg.err
 		if msg.err == nil {
 			m.matches = msg.matches
+			if len(m.store.Dirs) > 0 {
+				d := m.store.Dirs[m.cursor]
+				if _, seen := m.syncs[d]; m.syncAfterLoad || !seen {
+					m.syncAfterLoad = false
+					return m, m.checkSync(d)
+				}
+			}
 		}
+	case doneMsg:
+		return m.done(msg)
+	case syncMsg:
+		return m.synced(msg), nil
 	case pollMsg:
 		cmd := m.refresh()
 		return m, tea.Batch(cmd, poll())
@@ -208,6 +225,10 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		p, cmd := m.picker.Update(msg)
 		m.picker = &p
 		return m, cmd
+	case m.chooser != nil:
+		return m.chooserKey(msg)
+	case m.ask != nil:
+		return m.askKey(msg)
 	case m.confirm:
 		switch msg.String() {
 		case "left", "right", "h", "l", "tab", "shift+tab":
@@ -227,10 +248,16 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q":
 		return m, tea.Quit
-	case "up":
-		m.cursor = max(m.cursor-1, 0)
-	case "down":
-		m.cursor = min(m.cursor+1, len(m.store.Dirs)-1)
+	case "up", "down":
+		old := m.cursor
+		if msg.String() == "up" {
+			m.cursor = max(m.cursor-1, 0)
+		} else {
+			m.cursor = min(m.cursor+1, len(m.store.Dirs)-1)
+		}
+		if m.cursor != old && m.loaded {
+			return m, m.checkSync(m.store.Dirs[m.cursor])
+		}
 	case "a", "enter":
 		if len(m.store.Dirs) == 0 || msg.String() == "a" {
 			p := dirpicker.New("")
@@ -240,8 +267,22 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "d":
 		m.confirm, m.confirmRemove = len(m.store.Dirs) > 0, false
 	case "r":
+		m.syncAfterLoad = true
 		cmd := m.refresh()
 		return m, cmd
+	case "u":
+		m.askUpdate()
+	case "x":
+		m.askDelete()
+	case "s":
+		m.openChooser()
+	case "c":
+		cmd := m.create()
+		return m, cmd
+	case "esc":
+		if m.job != nil {
+			m.job.cancel()
+		}
 	case "k":
 		cmd := m.open("kits")
 		return m, cmd
@@ -266,6 +307,12 @@ func (m Model) View() tea.View {
 	case m.picker != nil:
 		body = m.picker.View(t, w-2)
 		keys = dirpicker.Keys()
+	case m.chooser != nil:
+		body = m.chooserView(w, avail)
+		keys = [][2]string{{"↑↓", "move"}, {"enter", "choose"}, {"esc", "cancel"}}
+	case m.ask != nil:
+		body = m.askView(w, avail)
+		keys = [][2]string{{"←→", "choose"}, {"enter", "confirm"}, {"y/n", "yes/cancel"}}
 	case m.confirm:
 		d := m.store.Dirs[m.cursor]
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, t.Frame("Remove project?", min(w-2, 56), nil, []string{
@@ -279,7 +326,14 @@ func (m Model) View() tea.View {
 		keys = [][2]string{{"enter", "add a project"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
 	default:
 		body = m.projectPanes(w, avail-2)
-		keys = [][2]string{{"↑↓", "move"}, {"a", "add"}, {"d", "remove"}, {"r", "refresh"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
+		keys = append(append([][2]string{{"↑↓", "move"}, {"a", "add"}, {"d", "remove"}, {"s", "profile"}}, m.sandboxKeys()...),
+			[][2]string{{"r", "refresh"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}...)
+		if m.job != nil {
+			keys = [][2]string{{"↑↓", "move"}, {"esc", "stop " + m.job.verb}, {"s", "profile"}, {"r", "refresh"}, {"q", "quit"}}
+			if status == "" {
+				status = t.Warn("◐ " + m.job.verb + " " + m.job.name + "… this can take a few minutes")
+			}
+		}
 	}
 	if m.quitArm != 0 {
 		status = t.Notice("Press ctrl+c again to exit")
@@ -298,7 +352,10 @@ func (m Model) projectPanes(w, rows int) string {
 		names[i] = filepath.Base(d)
 	}
 	d := m.store.Dirs[m.cursor]
-	right := append([]string{" " + t.Bold(filepath.Base(d)), " " + t.Dim(short(d)), ""}, m.sandboxLines(d)...)
+	right := append([]string{" " + t.Bold(filepath.Base(d)), " " + t.Dim(short(d)), ""}, m.profileLines(d, theme.DetailsWidth(w))...)
+	if sl := m.sandboxLines(d); len(sl) > 0 {
+		right = append(append(right, ""), sl...)
+	}
 	return t.Panes("Projects", names, m.cursor, "Details", right, w, rows)
 }
 
@@ -306,6 +363,17 @@ func (m Model) projectPanes(w, rows int) string {
 func (m Model) choice() string {
 	t := m.th
 	return t.Choice("y", "Remove", m.confirmRemove, t.Danger) + "   " + t.Choice("n", "Keep", !m.confirmRemove, t.Accent)
+}
+
+// statusGlyph is a sandbox's status as one colored mark.
+func (m Model) statusGlyph(status string) string {
+	switch status {
+	case "running":
+		return m.th.OK("●")
+	case "stopped":
+		return m.th.Dim("○")
+	}
+	return m.th.Warn("◐")
 }
 
 // sandboxLines is the Details pane's sandbox section for project directory d.
@@ -322,17 +390,16 @@ func (m Model) sandboxLines(d string) []string {
 	case len(m.matches[d]) == 0:
 		return []string{head, " " + t.Dim("None use this directory.")}
 	}
+	// The profile's own sandbox is shown in the profile section, so it is left out here.
+	own, _ := m.target(d)
 	lines := []string{head}
 	for _, x := range m.matches[d] {
-		glyph := t.Warn("◐")
-		switch x.Status {
-		case "running":
-			glyph = t.OK("●")
-		case "stopped":
-			glyph = t.Dim("○")
+		if x.Name != own.Name {
+			lines = append(lines, " "+m.statusGlyph(x.Status)+" "+x.Name+" "+t.Dim(x.Status+" · "+x.Agent))
 		}
-		line := " " + glyph + " " + x.Name + " " + t.Dim(x.Status+" · "+x.Agent)
-		lines = append(lines, line)
+	}
+	if len(lines) == 1 {
+		lines = nil
 	}
 	if m.sbxErr != nil { // showing the last good list while the refresh fails
 		lines = append(lines, "", " "+t.Err("✕ ")+t.Err(m.sbxErr.Error()))

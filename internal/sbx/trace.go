@@ -118,11 +118,12 @@ func parseKitImage(b []byte) (KitImage, error) {
 	if err := json.Unmarshal(b, &v); err != nil {
 		return KitImage{}, fmt.Errorf("unexpected `sbx kit inspect` output: %w", err)
 	}
-	return KitImage{Image: v.Sandbox.Image, Digest: pinned(v.Sandbox.Image)}, nil
+	return KitImage{Image: v.Sandbox.Image, Digest: Pinned(v.Sandbox.Image)}, nil
 }
 
-// pinned is the digest a reference is pinned to (ref@sha256:...), or "".
-func pinned(ref string) string {
+// Pinned is the digest a reference is pinned to (ref@sha256:...), or "". `sbx inspect` pins a
+// registry workload in Kits this way, but on sbx v0.55.0 lists a registry mixin unpinned.
+func Pinned(ref string) string {
 	if _, d, ok := strings.Cut(ref, "@"); ok && digestRe.MatchString(d) {
 		return d
 	}
@@ -131,8 +132,7 @@ func pinned(ref string) string {
 
 // AppliedKit is one kit a sandbox was built from: its -kit-N image.
 type AppliedKit struct {
-	Index int    // N in -kit-N, the kit's position
-	Ref   string // Inspect.Kits[N]: a pinned registry reference, a path or a kit name; "" if missing
+	Index int // N in -kit-N
 	// Digest is the digest of the -kit-N image.
 	Digest string
 	// SourceTags are the sbx-kit-src tags with that digest, sorted; empty for a registry kit.
@@ -140,11 +140,11 @@ type AppliedKit struct {
 	SourceTags []string
 }
 
-// Pinned is the digest a registry kit is pinned to in Ref, or "".
-func (a AppliedKit) Pinned() string { return pinned(a.Ref) }
-
 // AppliedKits traces a sandbox to its kits: the -kit-0, -kit-1, ... images of its assembled
-// image, in order, with their digests and the local kit source tags that built them.
+// image, with their digests and the local kit source tags that built them. The numbering does
+// not follow Inspect.Kits: with sbx/claude, sbx/gitlab and a local kit listed in that order,
+// sbx v0.55.0 built the local kit as -kit-1 and sbx/gitlab as -kit-2. So match kits to these
+// images by digest, not by position.
 // It returns ErrUntraceable when the image is not an assembled one, when there are no -kit-N
 // images, when they are not numbered 0..n-1, or when their count differs from Inspect.Kits.
 func AppliedKits(in Inspect, ts []Template) ([]AppliedKit, error) {
@@ -177,7 +177,6 @@ func AppliedKits(in Inspect, ts []Template) ([]AppliedKit, error) {
 		return nil, fmt.Errorf("%w: %d kits but %d kit images", ErrUntraceable, len(in.Kits), len(kits))
 	}
 	for i := range kits {
-		kits[i].Ref = in.Kits[i]
 		for _, t := range ts {
 			if baseRepo(t.Repository) == srcRepo && t.Digest == kits[i].Digest && t.Digest != "" {
 				kits[i].SourceTags = append(kits[i].SourceTags, t.Tag)
@@ -190,7 +189,7 @@ func AppliedKits(in Inspect, ts []Template) ([]AppliedKit, error) {
 
 // CurrentDigest is the digest a kit builds to now, to compare with AppliedKit: for a local kit
 // the digest of its sbx-kit-src image in ts, for a registry kit the digest its reference
-// resolves to (compare that with AppliedKit.Pinned; in a real run -kit-N had the same digest).
+// resolves to (a registry kit's -kit-N image has that digest too).
 // ok is false when it is not known: a local kit whose current source has no built image yet
 // (it changed), or a registry kit whose sandbox.image is not pinned (unknown). KitImage.Local
 // tells the two apart.

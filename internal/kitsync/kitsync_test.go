@@ -34,6 +34,7 @@ func digest(c string) string { return "sha256:" + strings.Repeat(c, 64) }
 // world is a sandbox built from sbx/claude, example-kit and tools, all unchanged since.
 type world struct {
 	profile config.Profile
+	refs    []string
 	applied []sbx.AppliedKit
 	current map[string]Current
 	ts      []sbx.Template
@@ -42,10 +43,11 @@ type world struct {
 func newWorld() *world {
 	return &world{
 		profile: config.Profile{Name: "Dev", Workload: "sbx/claude", Mixins: []string{kitPath, toolPath}},
+		refs:    []string{"docker.io/sbx/claude@" + claudeDigest, kitPath, toolPath},
 		applied: []sbx.AppliedKit{
-			{Index: 0, Ref: "docker.io/sbx/claude@" + claudeDigest, Digest: claudeDigest},
-			{Index: 1, Ref: kitPath, Digest: kitDigest, SourceTags: []string{"example-kit-9eb78e1eae6a"}},
-			{Index: 2, Ref: toolPath, Digest: digest("1"), SourceTags: []string{"tools-111111111111"}},
+			{Index: 0, Digest: claudeDigest},
+			{Index: 1, Digest: digest("1"), SourceTags: []string{"tools-111111111111"}}, // not in refs' order
+			{Index: 2, Digest: kitDigest, SourceTags: []string{"example-kit-9eb78e1eae6a"}},
 		},
 		current: map[string]Current{
 			"sbx/claude": {Image: sbx.KitImage{Image: "docker.io/sbx/claude@" + claudeDigest, Digest: claudeDigest}},
@@ -63,7 +65,7 @@ func newWorld() *world {
 }
 
 func (w *world) check() Status {
-	return Check(Input{Profile: &w.profile, Applied: w.applied, Current: w.current, Templates: w.ts})
+	return Check(Input{Profile: &w.profile, Refs: w.refs, Applied: w.applied, Current: w.current, Templates: w.ts})
 }
 
 func TestCheck(t *testing.T) {
@@ -79,7 +81,7 @@ func TestCheck(t *testing.T) {
 			w.current[kitPath] = Current{Image: sbx.KitImage{Image: "sbx-kit-src:example-kit-1b7d02c3e9aa"}}
 		}, InSync, nil},
 		{"sbx v0.56.0 lists local kits by name", func(w *world) {
-			w.applied[1].Ref, w.applied[2].Ref = "example-kit", "tools"
+			w.refs[1], w.refs[2] = "example-kit", "tools"
 		}, InSync, nil},
 		{"profile names the registry kit with a tag", func(w *world) {
 			w.profile.Workload = "docker.io/sbx/claude:latest"
@@ -92,7 +94,7 @@ func TestCheck(t *testing.T) {
 			w.current[kitPath] = Current{Image: sbx.KitImage{Image: "sbx-kit-src:example-kit-ffffffffffff"}}
 		}, OutOfDate, []Change{{KitChanged, kitPath}}},
 		{"kit edited, listed by name", func(w *world) {
-			w.applied[1].Ref = "example-kit"
+			w.refs[1] = "example-kit"
 			w.current[kitPath] = Current{Image: sbx.KitImage{Image: "sbx-kit-src:example-kit-e81f4c6d2b70"}}
 		}, OutOfDate, []Change{{KitChanged, kitPath}}},
 		{"registry tag moved", func(w *world) {
@@ -129,6 +131,7 @@ func TestCheck(t *testing.T) {
 			w.current["sbx/claude"] = Current{Image: sbx.KitImage{Image: "docker.io/sbx/claude:latest"}}
 		}, Unknown, nil},
 		{"no kits", func(w *world) { w.applied = nil }, Unknown, nil},
+		{"no refs", func(w *world) { w.refs = nil }, Unknown, nil},
 	} {
 		w := newWorld()
 		c.mod(w)
@@ -144,7 +147,7 @@ func TestCheck(t *testing.T) {
 
 func TestCheckProfileRemovedAndUntraceable(t *testing.T) {
 	w := newWorld()
-	if s := Check(Input{Applied: w.applied}); s.State != ProfileRemoved {
+	if s := Check(Input{Refs: w.refs, Applied: w.applied}); s.State != ProfileRemoved {
 		t.Errorf("no profile = %v", s.State)
 	}
 	s := Check(Input{Profile: &w.profile, AppliedErr: sbx.ErrUntraceable})
@@ -165,7 +168,7 @@ func TestCheckMovedKit(t *testing.T) {
 	if got.State != OutOfDate || !reflect.DeepEqual(got.Changes, want) {
 		t.Errorf("by path: got %v %v, want %v", got.State, got.Changes, want)
 	}
-	w.applied[1].Ref = "example-kit"
+	w.refs[1] = "example-kit"
 	if got := w.check(); got.State != InSync {
 		t.Errorf("by name: got %v %v", got.State, got.Changes)
 	}
@@ -195,5 +198,41 @@ func TestHelpers(t *testing.T) {
 	}
 	if s := (Change{KitChanged, "sbx/claude"}).String(); s != "sbx/claude: changed" {
 		t.Errorf("change = %q", s)
+	}
+}
+
+// A real sandbox (sbx v0.55.0): sbx/claude, the registry mixin sbx/gitlab and a local kit, listed
+// in that order, unpinned gitlab, and the kit images numbered claude, local, gitlab.
+func TestCheckRealOrder(t *testing.T) {
+	gitlab, local := "sha256:5a28539affebbdd36409f66ad86ba598a6264efe3248dabfa397c03c47087c7c", "sha256:a9a2e728a97f71e097f3a14c801c66fe6629806ca6144a364ff7aa2c1b6ddb39"
+	newWorld := func() Input {
+		p := config.Profile{Name: "dev", Workload: "sbx/claude", Mixins: []string{"sbx/gitlab", kitPath}}
+		return Input{
+			Profile: &p,
+			Refs:    []string{"docker.io/sbx/claude@" + claudeDigest, "sbx/gitlab", kitPath},
+			Applied: []sbx.AppliedKit{{Index: 0, Digest: claudeDigest}, {Index: 1, Digest: local}, {Index: 2, Digest: gitlab}},
+			Current: map[string]Current{
+				"sbx/claude": {Image: sbx.KitImage{Image: "docker.io/sbx/claude@" + claudeDigest, Digest: claudeDigest}},
+				"sbx/gitlab": {Image: sbx.KitImage{Image: "docker.io/sbx/gitlab@" + gitlab, Digest: gitlab}},
+				kitPath:      {Image: sbx.KitImage{Image: "sbx-kit-src:example-kit-48d9c63c8762"}},
+			},
+			Templates: []sbx.Template{
+				{Repository: "docker.io/library/sbx-kit-src", Tag: "example-kit-48d9c63c8762", Digest: local},
+				{Repository: "docker.io/library/sbx-kit-src", Tag: "example-kit-000000000000", Digest: digest("7")},
+			},
+		}
+	}
+	if s := Check(newWorld()); s.State != InSync {
+		t.Errorf("unchanged = %v %v %s", s.State, s.Changes, s.Reason)
+	}
+	in := newWorld()
+	in.Current["sbx/gitlab"] = Current{Image: sbx.KitImage{Image: "docker.io/sbx/gitlab@" + digest("8"), Digest: digest("8")}}
+	if s := Check(in); s.State != OutOfDate || !reflect.DeepEqual(s.Changes, []Change{{KitChanged, "sbx/gitlab"}}) {
+		t.Errorf("gitlab moved = %v %v", s.State, s.Changes)
+	}
+	in = newWorld()
+	in.Current[kitPath] = Current{Image: sbx.KitImage{Image: "sbx-kit-src:example-kit-000000000000"}}
+	if s := Check(in); s.State != OutOfDate || !reflect.DeepEqual(s.Changes, []Change{{KitChanged, kitPath}}) {
+		t.Errorf("local edited = %v %v", s.State, s.Changes)
 	}
 }
