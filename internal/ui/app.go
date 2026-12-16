@@ -166,6 +166,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case doneMsg:
 		return m.done(msg)
+	case launchedMsg:
+		return m.launched(msg)
 	case syncMsg:
 		return m.synced(msg), nil
 	case pollMsg:
@@ -259,11 +261,13 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.checkSync(m.store.Dirs[m.cursor])
 		}
 	case "a", "enter":
-		if len(m.store.Dirs) == 0 || msg.String() == "a" {
-			p := dirpicker.New("")
-			p.SetHeight(m.h - pickerChrome)
-			m.picker = &p
+		if len(m.store.Dirs) > 0 && msg.String() == "enter" {
+			cmd := m.launch()
+			return m, cmd
 		}
+		p := dirpicker.New("")
+		p.SetHeight(m.h - pickerChrome)
+		m.picker = &p
 	case "d":
 		m.confirm, m.confirmRemove = len(m.store.Dirs) > 0, false
 	case "r":

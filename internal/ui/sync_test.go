@@ -106,7 +106,7 @@ func TestOtherSandboxesAreLeftAlone(t *testing.T) {
 	w := newSyncWorld("stopped")
 	w.fake.Sandboxes[0].Name = "claude-app" // made by hand, or from another profile
 	m := w.model()
-	if out := plain(m); !strings.Contains(out, "web-dev-app · not created · press c") || !strings.Contains(out, "○ claude-app") || !strings.Contains(out, "c  create") {
+	if out := plain(m); !strings.Contains(out, "web-dev-app · not created · press enter or c") || !strings.Contains(out, "○ claude-app") || !strings.Contains(out, "c  create") {
 		t.Fatalf("other sandbox:\n%s", out)
 	}
 	m = press(t, m, "u")
@@ -146,7 +146,7 @@ func TestSwitchProfileAsksAboutTheOldSandbox(t *testing.T) {
 	if m.ask != nil || len(w.removed) != 0 {
 		t.Fatal("enter keeps it")
 	}
-	if out := plain(m); !strings.Contains(out, "bare-app · not created · press c") {
+	if out := plain(m); !strings.Contains(out, "bare-app · not created · press enter or c") {
 		t.Errorf("after keep:\n%s", out)
 	}
 

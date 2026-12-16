@@ -1,25 +1,26 @@
 # warden
 
-A terminal UI (TUI) for managing Docker sandboxes (`sbx`).
+A convenience layer over Docker sandboxes (`sbx`): a terminal UI and a short command that launch an agent for a project from a saved profile, without spelling out its kits each time.
 
 - Runs on Windows, Linux and macOS.
 - One self-contained binary per OS, no runtime to install.
 
-> **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. You keep a catalog of kits, define profiles (a workload kit, the agent, plus mixins), give each project a profile and create its sandbox from it. Warden shows whether that sandbox still matches its profile, and updates (recreates) or deletes it. It does not start or stop sandboxes.
+> **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. You keep a catalog of kits, define profiles (a workload kit, the agent, plus mixins), give each project a profile and create its sandbox from it. Warden launches it (creating it first when needed) and hands your terminal to the agent, from the TUI or with `warden run`. It shows whether that sandbox still matches its profile, and updates (recreates) or deletes it.
 
 ## Usage
 
 ```
-warden              open the TUI
-warden reset [-y]   delete warden's config (saved projects, kits and profiles); -y skips the prompt
-warden help         show help (also -h and --help, and after reset)
+warden                                           open the TUI
+warden run [DIR|PROJECT] [-p PROFILE] [-- ARGS]  launch a sandbox and attach to its agent
+warden reset [-y]                                delete warden's config (saved projects, kits and profiles); -y skips the prompt
+warden help                                      show help (also -h and --help, and after reset)
 ```
 
 ### Screens and keys
 
 | Screen | Keys |
 |---|---|
-| Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `c` create its sandbox · `u` update its sandbox (asks first) · `x` delete its sandbox (asks first) · `esc` stop a create, update or delete · `r` refresh sandboxes and their status · `p` profiles · `k` kits · `q` quit |
+| Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `enter` run its sandbox (creates it first if needed) · `c` create its sandbox · `u` update its sandbox (asks first) · `x` delete its sandbox (asks first) · `esc` stop a create, update or delete · `r` refresh sandboxes and their status · `p` profiles · `k` kits · `q` quit |
 | Update and delete dialogs | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on cancel) · `y` yes · `n` or `esc` cancel |
 | Profile chooser | `↑/↓` move · `enter` choose (`none` clears it) · `esc` cancel |
 | First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
@@ -41,11 +42,32 @@ The Details pane lists the `sbx` sandboxes whose workspace is the selected proje
 - Cloud (detached) sandboxes have no workspace and never match. Only local sandboxes are listed.
 - If `sbx` is missing or you are not signed in, the pane says so (for example `not signed in to Docker · try: sbx login`) and warden keeps working. Run `sbx login` once.
 
+### Running a sandbox
+
+`enter` on a project, or `warden run` on the command line, launches the project's sandbox and hands your terminal to its agent. Warden comes back (or `warden run` exits, with the agent's exit status) when the agent exits.
+
+- If the sandbox `<profile>-<folder>` exists, warden attaches to it: `sbx run --name NAME`. A stopped sandbox is started.
+- If not, warden checks every kit of the profile with `sbx kit inspect` and then lets `sbx run --name NAME WORKLOAD PROJECT --kit MIXIN ...` create it and attach. The first run can take minutes while sbx pulls and builds; its progress is shown in the terminal.
+- It does not check whether an existing sandbox still matches its profile. Open the TUI to see that, and `u` to update.
+
+`warden run` picks the directory and profile like this:
+
+```
+warden run                      the current directory, with its project's profile
+warden run ~/code/app           a directory, with its project's profile
+warden run app                  the project whose folder is named app (when ./app is not a directory)
+warden run ~/scratch -p Dev     any directory, with profile Dev (required when it is not a project)
+warden run app -p Other         a project with another profile: runs sandbox other-app, the assignment stays
+warden run . -- --continue      everything after -- goes to the agent
+```
+
+`-p` and `--profile` take the profile's name, ignoring case. A directory that is not a project is not added as one. Warden refuses, before calling `sbx run`, when the profile is missing or uses kits that are not in the catalog, when another project's sandbox would get the same name, and when a sandbox of that name exists for another directory.
+
 ### Creating a sandbox from a profile
 
 Each project can have one profile: press `s` and pick it (or `none`). The Details pane shows it, and the name its sandbox gets: `<profile>-<project folder>`, lower case, with anything other than letters and digits turned into `-`, at most 63 characters. For example, profile `Web dev` on `~/code/warden` gives `web-dev-warden`.
 
-Press `c` to create it. Warden first checks every kit of the profile with `sbx kit inspect` (a kit that fails stops it before anything is created), then runs `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...`, without a shell. That can take minutes the first time, while sbx pulls and builds; the status line says so, the rest of warden keeps working, and `esc` stops it (check `sbx ls` afterwards for a half-made sandbox).
+Press `c` to create it without attaching (`enter` creates and attaches). Warden first checks every kit of the profile with `sbx kit inspect` (a kit that fails stops it before anything is created), then runs `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...`, without a shell. That can take minutes the first time, while sbx pulls and builds; the status line says so, the rest of warden keeps working, and `esc` stops it (check `sbx ls` afterwards for a half-made sandbox).
 
 Warden refuses to create when:
 

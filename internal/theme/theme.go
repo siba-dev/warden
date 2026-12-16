@@ -4,6 +4,7 @@ package theme
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -111,7 +112,8 @@ func (t Theme) keys(pad, sep string, pairs [][2]string) string {
 }
 
 // Footer lays out the bottom of a screen w cells wide: key help, and a status after it.
-// Key help that does not fit loses its "move" hint, then its padding. A status that does not fit
+// Key help that does not fit loses its "move" hint, then its padding, then its "refresh" hint,
+// then hints from the right (never the last). A status that does not fit
 // beside the keys goes on the row above them (above), which is otherwise blank.
 func (t Theme) Footer(w int, status string, pairs ...[2]string) (above, keys string) {
 	keys = t.Keys(pairs...)
@@ -123,6 +125,16 @@ func (t Theme) Footer(w int, status string, pairs ...[2]string) (above, keys str
 			}
 		}
 		if keys = t.Keys(rest...); lipgloss.Width(keys) > w {
+			keys = t.keys("", " ", rest)
+		}
+		// Still too wide: drop "refresh" (lists refresh on their own), then hints from the
+		// right, keeping the last one (quit).
+		for i := 0; lipgloss.Width(keys) > w && len(rest) > 1; i++ {
+			j := slices.IndexFunc(rest, func(p [2]string) bool { return p[1] == "refresh" })
+			if j < 0 || i > 0 {
+				j = len(rest) - 2
+			}
+			rest = slices.Delete(rest, j, j+1)
 			keys = t.keys("", " ", rest)
 		}
 	}

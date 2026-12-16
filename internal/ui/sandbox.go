@@ -260,7 +260,7 @@ func (m Model) profileLines(d string, w int) []string {
 		sl[0] = " " + m.statusGlyph(x.Status) + " " + name + " " + t.Dim(x.Status+" ·") + strings.TrimPrefix(sl[0], " "+name)
 		lines = append(lines, sl...)
 	case m.loaded:
-		lines = append(lines, " "+t.Dim(name+" · not created · press c"))
+		lines = append(lines, " "+t.Dim(name+" · not created · press enter or c"))
 	}
 	return lines
 }

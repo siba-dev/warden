@@ -62,3 +62,18 @@ func TestWrapKeepsLongMessagesInsideTheFrame(t *testing.T) {
 		t.Errorf("short = %q", got)
 	}
 }
+
+func TestFooterDropsRefreshThenFromTheRight(t *testing.T) {
+	th := New(true)
+	pairs := [][2]string{{"a", "add"}, {"d", "remove"}, {"s", "profile"}, {"enter", "run"}, {"u", "update"}, {"x", "delete"},
+		{"r", "refresh"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
+	_, keys := th.Footer(80, "", pairs...)
+	plain := ansi.Strip(keys)
+	if strings.Contains(plain, "refresh") || !strings.Contains(plain, "k kits") || !strings.HasSuffix(plain, "q quit") {
+		t.Errorf("80 wide: %q", plain)
+	}
+	_, keys = th.Footer(40, "", pairs...)
+	if plain = ansi.Strip(keys); ansi.StringWidth(plain) > 40 || !strings.HasSuffix(plain, "q quit") || strings.Contains(plain, "kits") {
+		t.Errorf("40 wide: %q", plain)
+	}
+}

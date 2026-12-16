@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -93,5 +94,17 @@ func TestOnlyFirstWorkspaceCounts(t *testing.T) {
 	// "test" mounts sbx-kits as a second workspace, so it is not listed; running first, then by name
 	if want := "a-running a-stopped b-stopped"; strings.Join(names, " ") != want {
 		t.Errorf("kits = %q, want %q", strings.Join(names, " "), want)
+	}
+}
+
+func TestRunSpecArgs(t *testing.T) {
+	create := RunSpec{Name: "dev-app", Workload: "sbx/claude", Project: "/w/app", Mixins: []string{"/k/py", "org/x:1"}, AgentArgs: []string{"--continue"}}
+	if got, want := create.Args(), []string{"run", "--name", "dev-app", "sbx/claude", "/w/app", "--kit", "/k/py", "--kit", "org/x:1", "--", "--continue"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("create: %q", got)
+	}
+	attach := create
+	attach.Exists, attach.AgentArgs = true, nil
+	if got, want := attach.Args(), []string{"run", "--name", "dev-app"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("attach: %q", got)
 	}
 }

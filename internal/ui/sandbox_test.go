@@ -56,7 +56,7 @@ func TestAssignProfileAndCreate(t *testing.T) {
 	if store.ProfileOf(appDir) != "Web dev" {
 		t.Fatalf("assigned = %v", store.Assigned)
 	}
-	if out := plain(m); !strings.Contains(out, "web-dev-app · not created · press c") {
+	if out := plain(m); !strings.Contains(out, "web-dev-app · not created · press enter or c") {
 		t.Errorf("details should name the sandbox:\n%s", out)
 	}
 

@@ -262,17 +262,17 @@ func (m Model) askView(w, avail int) string {
 }
 
 // sandboxKeys are the key hints for the selected project's sandbox, only those that apply:
-// c without one, u and x with one.
+// enter (run) whenever the project has a sandbox name, c without a sandbox, u and x with one.
 func (m Model) sandboxKeys() [][2]string {
 	if len(m.store.Dirs) == 0 || !m.loaded {
 		return nil
 	}
 	d := m.store.Dirs[m.cursor]
 	if _, ok := m.target(d); ok {
-		return [][2]string{{"u", "update"}, {"x", "delete"}}
+		return [][2]string{{"enter", "run"}, {"u", "update"}, {"x", "delete"}}
 	}
 	if m.sandboxName(d) != "" {
-		return [][2]string{{"c", "create"}}
+		return [][2]string{{"enter", "run"}, {"c", "create"}}
 	}
 	return nil
 }
