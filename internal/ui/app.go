@@ -304,7 +304,7 @@ func (m Model) View() tea.View {
 	t := m.th
 	w, avail := max(m.w, 60), max(m.h-chrome, 8)
 	var body string
-	var keys [][2]string
+	var keys, right [][2]string // right: kept flush with the right edge
 	status := m.status
 	switch {
 	case m.sub != nil:
@@ -331,13 +331,15 @@ func (m Model) View() tea.View {
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, lipgloss.JoinVertical(lipgloss.Center,
 			t.Mark(), "", t.Dim("Your sandboxes, kept in order."), "",
 			t.Dim("Press ")+t.Button(" enter ")+t.Dim(" to add your first project")))
-		keys = [][2]string{{"enter", "add a project"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
+		keys, right = [][2]string{{"enter", "add a project"}}, global
 	default:
 		body = m.projectPanes(w, avail-2)
-		keys = append(append([][2]string{{"↑↓", "move"}, {"a", "add"}, {"d", "remove"}, {"s", "profile"}}, m.sandboxKeys()...),
-			[][2]string{{"r", "refresh"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}...)
+		// r (refresh) works but is not shown: the list refreshes on its own every few seconds.
+		keys = append([][2]string{{"↑↓", "move"}, {"a", "add"}, {"d", "remove"}, {"s", "profile"}}, m.sandboxKeys()...)
+		right = global
 		if m.job != nil {
-			keys = [][2]string{{"↑↓", "move"}, {"esc", "stop " + m.job.verb}, {"s", "profile"}, {"r", "refresh"}, {"q", "quit"}}
+			keys = [][2]string{{"↑↓", "move"}, {"esc", "stop " + m.job.verb}, {"s", "profile"}}
+			right = [][2]string{{"q", "quit"}}
 			if status == "" {
 				status = t.Warn("◐ " + m.job.verb + " " + m.job.name + "… this can take a few minutes")
 			}
@@ -346,11 +348,14 @@ func (m Model) View() tea.View {
 	if m.quitArm != 0 {
 		status = t.Notice("Press ctrl+c again to exit")
 	}
-	above, help := t.Footer(w, status, keys...)
+	above, help := t.FooterSplit(w, status, keys, right)
 	v := tea.NewView(strings.Join([]string{t.Chip("warden"), "", body, above, help}, "\n"))
 	v.AltScreen = true
 	return v
 }
+
+// global are the keys that leave the project list, shown on the right of its key help.
+var global = [][2]string{{"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
 
 // projectPanes draws the two panes w cells wide, each rows rows tall inside its border.
 func (m Model) projectPanes(w, rows int) string {

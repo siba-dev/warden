@@ -35,5 +35,5 @@ The look is "rich and layered" in a warm earthy palette: titled rounded frames, 
 
 - All colours live in `internal/theme`; screens never contain hex values.
 - Warden asks the terminal for its background colour at start and picks the light or dark variant.
-- Every screen fills the terminal height, with the title on top and key help pinned to the bottom. Key help that is too wide drops its "move" hint, and a status that does not fit beside it goes on the row above.
+- Every screen fills the terminal height, with the title on top and key help pinned to the bottom. Key help has a left group (actions on the screen) and an optional right group flush with the right edge (`theme.FooterSplit`; the project list puts profiles, kits and quit there). Key help that is too wide drops its "move" hint, then its padding, then left hints from the right; a status that does not fit between the groups goes on the row above.
 - Frames pad or truncate every line to a fixed width, and a test (`internal/theme`) checks that borders cannot misalign. Avoid emoji and other double-width glyphs.

@@ -20,11 +20,13 @@ warden help                                      show help (also -h and --help, 
 
 | Screen | Keys |
 |---|---|
-| Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `enter` run its sandbox (creates it first if needed) · `c` create its sandbox · `u` update its sandbox (asks first) · `x` delete its sandbox (asks first) · `esc` stop a create, update or delete · `r` refresh sandboxes and their status · `p` profiles · `k` kits · `q` quit |
+| Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `enter` run its sandbox (creates it first if needed) · `c` create its sandbox · `u` update its sandbox (asks first) · `x` delete its sandbox (asks first) · `esc` stop a create, update or delete · `r` refresh sandboxes and their status (not shown in the key help, since the list refreshes every 5 seconds) · `p` profiles · `k` kits · `q` quit |
 | Update before running | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on run as it is) · `y` update and run · `n` run as it is · `esc` cancel |
 | Update and delete dialogs | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on cancel) · `y` yes · `n` or `esc` cancel |
 | Profile chooser | `↑/↓` move · `enter` choose (`none` clears it) · `esc` cancel |
 | First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
+
+On the project list and the first-run screen, the keys that leave it (`p` profiles, `k` kits, `q` quit) sit on the right of the key help.
 | Kits | `↑/↓` move · `a` add · `e` edit name and description · `d` remove (asks first) · `p` profiles · `esc` back |
 | Profiles | `↑/↓` move · `a` add · `e` edit · `d` remove (asks first) · `k` kits · `esc` back |
 | Kit and profile forms | `tab`/`shift+tab` (or `↑/↓`) next/previous field · `←/→` choose the kit type or the profile's workload · `space` tick a mixin · `enter` save · `esc` cancel |

@@ -63,17 +63,26 @@ func TestWrapKeepsLongMessagesInsideTheFrame(t *testing.T) {
 	}
 }
 
-func TestFooterDropsRefreshThenFromTheRight(t *testing.T) {
+func TestFooterSplitKeepsTheRightGroupFlush(t *testing.T) {
 	th := New(true)
-	pairs := [][2]string{{"a", "add"}, {"d", "remove"}, {"s", "profile"}, {"enter", "run"}, {"u", "update"}, {"x", "delete"},
-		{"r", "refresh"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
-	_, keys := th.Footer(80, "", pairs...)
-	plain := ansi.Strip(keys)
-	if strings.Contains(plain, "refresh") || !strings.Contains(plain, "k kits") || !strings.HasSuffix(plain, "q quit") {
-		t.Errorf("80 wide: %q", plain)
+	left := [][2]string{{"↑↓", "move"}, {"a", "add"}, {"d", "remove"}, {"s", "profile"}, {"enter", "run"}, {"u", "update"}, {"x", "delete"}}
+	right := [][2]string{{"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
+	for _, w := range []int{140, 100, 80, 60, 40} {
+		above, keys := th.FooterSplit(w, "", left, right)
+		plain := ansi.Strip(keys)
+		words := strings.Join(strings.Fields(plain), " ")
+		if above != "" || ansi.StringWidth(plain) != w || !strings.HasSuffix(words, "q quit") || !strings.Contains(words, "p profiles") {
+			t.Errorf("%d wide: %q", w, plain)
+		}
+		if w >= 100 && !strings.Contains(words, "x delete") {
+			t.Errorf("%d wide drops left keys: %q", w, plain)
+		}
 	}
-	_, keys = th.Footer(40, "", pairs...)
-	if plain = ansi.Strip(keys); ansi.StringWidth(plain) > 40 || !strings.HasSuffix(plain, "q quit") || strings.Contains(plain, "kits") {
-		t.Errorf("40 wide: %q", plain)
+	// A status sits after the left keys when it fits, else above.
+	if above, keys := th.FooterSplit(140, "✓ ok", left[:2], right); above != "" || !strings.Contains(ansi.Strip(keys), "a  add   ✓ ok") {
+		t.Errorf("status beside: %q / %q", above, ansi.Strip(keys))
+	}
+	if above, _ := th.FooterSplit(80, strings.Repeat("x", 50), left, right); !strings.Contains(above, "xxx") {
+		t.Errorf("status above: %q", above)
 	}
 }
