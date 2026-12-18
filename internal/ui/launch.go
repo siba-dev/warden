@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/siba-dev/warden/internal/kitsync"
 	"github.com/siba-dev/warden/internal/launch"
 	"github.com/siba-dev/warden/internal/sbx"
+	"github.com/siba-dev/warden/internal/theme"
 )
 
 // launchedMsg arrives when the agent of a launched sandbox exits and warden has the terminal back.
@@ -65,7 +65,7 @@ func (m Model) runPlan(plan launch.Plan, o launch.Options) tea.Cmd {
 	if m.exec != nil {
 		run = m.exec
 	}
-	return run(&launchCmd{c: m.sbx, plan: plan, o: o}, func(err error) tea.Msg { return launchedMsg{name, err} })
+	return run(&launchCmd{c: m.sbx, th: m.th, plan: plan, o: o}, func(err error) tea.Msg { return launchedMsg{name, err} })
 }
 
 // confirmRun answers the "update before running?" dialog: update and run, or run as it is.
@@ -98,6 +98,7 @@ func (m Model) launched(msg launchedMsg) (tea.Model, tea.Cmd) {
 // launchCmd runs launch.Start on the terminal Bubble Tea releases for it.
 type launchCmd struct {
 	c         sbx.Client
+	th        theme.Theme
 	plan      launch.Plan
 	o         launch.Options
 	in        io.Reader
@@ -113,23 +114,12 @@ func (l *launchCmd) SetStderr(w io.Writer) { l.errw = w }
 func terminalAsk(string, kitsync.Status, bool) bool { return false }
 
 func (l *launchCmd) Run() error {
-	o := l.o
-	o.Say = func(s string) { fmt.Fprintln(l.out, "warden: "+s) }
-	if o.Update != nil {
-		o.Update = func(name string, st kitsync.Status, running bool) bool {
-			fmt.Fprintln(l.out, "warden: "+name+" is out of date with its profile:")
-			for _, c := range st.Changes {
-				fmt.Fprintln(l.out, "  · "+short(c.String()))
-			}
-			warn := "Updating removes it and creates it again: everything outside the workspace is lost."
-			if running {
-				warn += " It is running and will be stopped."
-			}
-			fmt.Fprintln(l.out, "warden: "+warn)
-			fmt.Fprint(l.out, "warden: Update "+name+" now? [y/N] ")
-			a := strings.ToLower(strings.TrimSpace(launch.ReadLine(l.in)))
-			return a == "y" || a == "yes"
-		}
+	con := launch.Console{T: l.th, In: l.in, Out: l.out, Ask: true}
+	con.Header(l.plan)
+	o := con.Options()
+	o.Recreate = l.o.Recreate
+	if l.o.Update == nil {
+		o.Update = nil // the TUI already knew the status, and asked if it had to
 	}
 	return launch.Start(context.Background(), l.c, l.plan, o, l.in, l.out, l.errw)
 }

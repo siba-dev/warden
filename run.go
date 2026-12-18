@@ -9,11 +9,9 @@ import (
 	"os/signal"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/term"
 
 	"github.com/siba-dev/warden/internal/config"
-	"github.com/siba-dev/warden/internal/kitsync"
 	"github.com/siba-dev/warden/internal/launch"
 	"github.com/siba-dev/warden/internal/sbx"
 )
@@ -80,8 +78,8 @@ func (c cli) run(ra runArgs) error {
 		return err
 	}
 	plan.Spec.AgentArgs = ra.agent
-	c.header("run")
-	c.result(c.t.Accented(plan.Spec.Name) + "  " + c.t.Dim(config.Tilde(plan.Dir)+" · profile "+plan.Profile.Name))
+	con := launch.Console{T: c.t, In: os.Stdin, Out: os.Stdout, Ask: term.IsTerminal(os.Stdin.Fd())}
+	con.Header(plan)
 
 	// ctrl+c belongs to the agent while it runs, so warden catches it instead of dying first.
 	// (Catching, not ignoring: an ignored signal would stay ignored in sbx too.)
@@ -89,35 +87,10 @@ func (c cli) run(ra runArgs) error {
 	signal.Notify(sigs, os.Interrupt)
 	defer signal.Stop(sigs)
 
-	o := launch.Options{Say: func(s string) { lipgloss.Println(" " + c.t.Dim(s)) }, Update: c.askUpdate}
-	err = launch.Start(context.Background(), sbx.Exec{}, plan, o, os.Stdin, os.Stdout, os.Stderr)
+	err = launch.Start(context.Background(), sbx.Exec{}, plan, con.Options(), os.Stdin, os.Stdout, os.Stderr)
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {
 		return exitCode(ee.ExitCode())
 	}
 	return err
-}
-
-// askUpdate lists what changed in an out-of-date sandbox and asks on the terminal whether to
-// update (recreate) it before attaching. Without a terminal to ask on, it attaches as it is.
-func (c cli) askUpdate(name string, st kitsync.Status, running bool) bool {
-	lipgloss.Println()
-	lipgloss.Println(" " + c.t.Warn("⟳ ") + c.t.Bold(name) + " is out of date with its profile:")
-	for _, ch := range st.Changes {
-		lipgloss.Println("   " + c.t.Dim("· "+config.Tilde(ch.String())))
-	}
-	if !term.IsTerminal(os.Stdin.Fd()) {
-		lipgloss.Println(" " + c.t.Dim("Not asking without a terminal; attaching to it as it is. Update it in warden with u."))
-		lipgloss.Println()
-		return false
-	}
-	warn := "Updating removes it and creates it again: everything outside the workspace is lost."
-	if running {
-		warn += " It is running and will be stopped."
-	}
-	lipgloss.Println(" " + c.t.Warn(warn))
-	lipgloss.Print(" " + c.t.Warn("? ") + "Update " + c.t.Bold(name) + " now? " + c.t.Dim("[y/N] "))
-	a := strings.ToLower(strings.TrimSpace(launch.ReadLine(os.Stdin)))
-	lipgloss.Println()
-	return a == "y" || a == "yes"
 }

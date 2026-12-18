@@ -38,7 +38,7 @@ func TestLaunchCmdRunsSbxRun(t *testing.T) {
 	m := New(store, sbx.Fake{KitImages: okKits(), Ran: &ran})
 	m.cursor = 0
 	var out bytes.Buffer
-	l := &launchCmd{c: m.sbx}
+	l := &launchCmd{c: m.sbx, th: m.th}
 	l.plan.Spec = sbx.RunSpec{Name: "web-dev-app", Workload: "sbx/claude", Project: appDir}
 	l.plan.Dir = appDir
 	l.SetStdin(strings.NewReader(""))
@@ -47,7 +47,7 @@ func TestLaunchCmdRunsSbxRun(t *testing.T) {
 	if err := l.Run(); err != nil {
 		t.Fatal(err)
 	}
-	if len(ran) != 1 || ran[0].Name != "web-dev-app" || !strings.Contains(out.String(), "warden: Creating web-dev-app") {
+	if len(ran) != 1 || ran[0].Name != "web-dev-app" || !strings.Contains(out.String(), " run ") || !strings.Contains(out.String(), " Creating web-dev-app") {
 		t.Errorf("ran %+v, said %q", ran, out.String())
 	}
 }
