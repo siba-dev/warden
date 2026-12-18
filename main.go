@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -19,6 +20,10 @@ import (
 func main() {
 	c := newCLI()
 	if err := run(c, os.Args[1:]); err != nil {
+		var code exitCode
+		if errors.As(err, &code) {
+			os.Exit(int(code))
+		}
 		c.fail(err)
 		os.Exit(1)
 	}
@@ -36,6 +41,16 @@ func run(c cli, args []string) error {
 	case isHelp(args[0]) || (args[0] == "reset" && len(args) == 2 && isHelp(args[1])):
 		c.help()
 		return nil
+	case args[0] == "run":
+		ra, err := parseRun(args[1:])
+		if err != nil {
+			return err
+		}
+		if ra.help {
+			c.help()
+			return nil
+		}
+		return c.run(ra)
 	case args[0] == "reset" && len(args) <= 2 && (len(args) == 1 || args[1] == "-y" || args[1] == "--yes"):
 		return c.reset(len(args) == 2)
 	default:
@@ -76,9 +91,13 @@ func isHelp(a string) bool { return a == "-h" || a == "--help" || a == "help" }
 
 // table renders aligned rows of (left, right), the left column in the accent colour.
 func (c cli) table(rows [][2]string) string {
+	width := 22
+	for _, r := range rows {
+		width = max(width, len(r[0])+2)
+	}
 	out := make([]string, len(rows))
 	for i, r := range rows {
-		out[i] = "   " + c.t.Accented(fmt.Sprintf("%-22s", r[0])) + c.t.Dim(r[1])
+		out[i] = "   " + c.t.Accented(fmt.Sprintf("%-*s", width, r[0])) + c.t.Dim(r[1])
 	}
 	return strings.Join(out, "\n")
 }
@@ -86,6 +105,7 @@ func (c cli) table(rows [][2]string) string {
 func (c cli) usage() string {
 	return " " + c.t.Bold("Usage") + "\n" + c.table([][2]string{
 		{"warden", "open the TUI"},
+		{"warden run [DIR|PROJECT]", "launch a sandbox and attach to its agent (see Run)"},
 		{"warden reset [-y]", "delete warden's config (saved projects, kits and profiles)"},
 		{"warden help", "show this help"},
 	})
@@ -94,11 +114,18 @@ func (c cli) usage() string {
 // help prints the full help text; it is also what -h and --help show.
 func (c cli) help() {
 	c.header("warden")
-	lipgloss.Print(" Manage your Docker sandboxes (sbx), one project directory at a time.\n\n")
+	lipgloss.Print(" Launch and manage Docker sandboxes (sbx) from saved profiles, one project directory at a time.\n\n")
 	lipgloss.Print(c.usage() + "\n\n")
 	lipgloss.Print(" " + c.t.Bold("Flags") + "\n" + c.table([][2]string{
 		{"-h, --help", "show this help (also works after reset)"},
+		{"-p, --profile NAME", "with run: the profile to use (required for a directory that is not a project)"},
 		{"-y, --yes", "with reset: skip the confirmation prompt"},
+	}) + "\n\n")
+	lipgloss.Print(" " + c.t.Bold("Run") + "\n" + c.table([][2]string{
+		{"warden run", "the current directory, with its project's profile"},
+		{"warden run warden", "the project whose folder is named warden"},
+		{"warden run ~/x -p Dev", "any directory, with profile Dev"},
+		{"warden run . -- --continue", "pass --continue to the agent"},
 	}) + "\n\n")
 	lipgloss.Print(" " + c.t.Dim("Config: "+configHint()) + "\n\n")
 }

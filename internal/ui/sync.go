@@ -106,7 +106,7 @@ func (m Model) sandboxOf(d, name string) (sbx.Sandbox, bool) {
 
 // ask is the confirm dialog of an update or a delete.
 type ask struct {
-	verb    string // "update" or "delete"
+	verb    string // "update", "delete" or "run" (update before running?)
 	dir     string
 	old     sbx.Sandbox
 	newName string   // update: the name it is recreated under
@@ -144,7 +144,7 @@ func (m *Model) askUpdate() {
 	}
 	old, ok := m.target(d)
 	if !ok {
-		fail("no sandbox " + name + " to update: press c to create it")
+		fail("no sandbox " + name + " to update: press enter to create and run it")
 		return
 	}
 	a := &ask{verb: "update", dir: d, old: old, newName: name}
@@ -193,12 +193,20 @@ func (m Model) askKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "left", "right", "h", "l", "tab", "shift+tab":
 		a.yes = !a.yes
-	case "n", "esc":
+	case "esc":
+		m.ask = nil
+	case "n":
+		if a.verb == "run" { // n runs it as it is; only esc cancels
+			return m.confirmRun(false)
+		}
 		m.ask = nil
 	case "y":
 		return m.confirmAsk()
 	case "enter":
-		if a.yes {
+		if a.yes || a.verb == "run" {
+			if a.verb == "run" {
+				return m.confirmRun(a.yes)
+			}
 			return m.confirmAsk()
 		}
 		m.ask = nil
@@ -207,6 +215,9 @@ func (m Model) askKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) confirmAsk() (tea.Model, tea.Cmd) {
+	if m.ask.verb == "run" {
+		return m.confirmRun(true)
+	}
 	a, c := m.ask, m.sbx
 	m.ask = nil
 	if a.verb == "delete" {
@@ -226,13 +237,21 @@ func (m Model) askView(w, avail int) string {
 	t, a := m.th, m.ask
 	inner := min(w-2, 64)
 	body := []string{""}
-	if a.verb == "update" {
-		body = append(body, " "+t.Bold("Recreate "+a.old.Name)+t.Dim(" for "+short(a.dir)), "")
+	if a.verb == "update" || a.verb == "run" {
+		head := "Recreate " + a.old.Name
+		if a.verb == "run" {
+			head = a.old.Name + " is out of date"
+		}
+		body = append(body, " "+t.Bold(head)+t.Dim(" for "+short(a.dir)), "")
 		for _, l := range a.lines {
 			body = append(body, theme.Wrap(t.Dim("· "+l), inner-1)...)
 		}
 		body = append(body, "")
-		body = append(body, theme.Wrap(t.Warn("It is removed and created again from the profile. Everything outside the workspace is lost."), inner-1)...)
+		warn := "It is removed and created again from the profile. Everything outside the workspace is lost."
+		if a.verb == "run" {
+			warn = "Updating removes it and creates it again from the profile, then runs it. Everything outside the workspace is lost."
+		}
+		body = append(body, theme.Wrap(t.Warn(warn), inner-1)...)
 	} else {
 		body = append(body, " "+t.Bold("Remove "+a.old.Name)+t.Dim(" for "+short(a.dir)), "")
 		for _, l := range a.lines {
@@ -247,32 +266,42 @@ func (m Model) askView(w, avail int) string {
 		body = append(body, theme.Wrap(t.Warn("It is running and will be stopped."), inner-1)...)
 	}
 	label, cancel := "Update", "Cancel"
-	if a.verb == "delete" {
+	switch a.verb {
+	case "delete":
 		label = "Remove"
+	case "run":
+		label, cancel = "Update and run", "Run as it is"
 	}
 	if a.keep {
 		cancel = "Keep"
 	}
 	body = append(body, "", " "+t.Choice("y", label, a.yes, t.Danger)+"   "+t.Choice("n", cancel, !a.yes, t.Accent), "")
 	title := "Update sandbox?"
-	if a.verb == "delete" {
+	switch a.verb {
+	case "delete":
 		title = "Remove sandbox?"
+	case "run":
+		title = "Update before running?"
 	}
 	return lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, t.Frame(title, inner, nil, body))
 }
 
 // sandboxKeys are the key hints for the selected project's sandbox, only those that apply:
-// c without one, u and x with one.
+// enter (run) whenever the project has a sandbox name, x with a sandbox, and u only when the
+// last check found it out of date.
 func (m Model) sandboxKeys() [][2]string {
 	if len(m.store.Dirs) == 0 || !m.loaded {
 		return nil
 	}
 	d := m.store.Dirs[m.cursor]
 	if _, ok := m.target(d); ok {
-		return [][2]string{{"u", "update"}, {"x", "delete"}}
+		if s := m.syncs[d]; s != nil && s.done && s.name == m.sandboxName(d) && s.st.State == kitsync.OutOfDate {
+			return [][2]string{{"enter", "run"}, {"u", "update"}, {"x", "delete"}}
+		}
+		return [][2]string{{"enter", "run"}, {"x", "delete"}}
 	}
 	if m.sandboxName(d) != "" {
-		return [][2]string{{"c", "create"}}
+		return [][2]string{{"enter", "run"}}
 	}
 	return nil
 }

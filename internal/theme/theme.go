@@ -4,6 +4,7 @@ package theme
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -111,30 +112,54 @@ func (t Theme) keys(pad, sep string, pairs [][2]string) string {
 }
 
 // Footer lays out the bottom of a screen w cells wide: key help, and a status after it.
-// Key help that does not fit loses its "move" hint, then its padding. A status that does not fit
-// beside the keys goes on the row above them (above), which is otherwise blank.
+// See FooterSplit.
 func (t Theme) Footer(w int, status string, pairs ...[2]string) (above, keys string) {
-	keys = t.Keys(pairs...)
-	if lipgloss.Width(keys) > w {
-		var rest [][2]string
-		for _, p := range pairs {
-			if p[1] != "move" {
-				rest = append(rest, p)
-			}
+	return t.FooterSplit(w, status, pairs, nil)
+}
+
+// FooterSplit lays out the bottom of a screen w cells wide: the left key help, the right key
+// help flush with the right edge, and a status after the left keys. Key help that does not fit
+// loses its "move" hint, then its padding, then left hints from the right; the right group is
+// kept. A status that does not fit between the groups goes on the row above them (above),
+// which is otherwise blank.
+func (t Theme) FooterSplit(w int, status string, left, right [][2]string) (above, keys string) {
+	l := slices.Clone(left)
+	pad, sep := " ", "  "
+	width := func() int {
+		n := lipgloss.Width(t.keys(pad, sep, l)) + lipgloss.Width(t.keys(pad, sep, right))
+		if len(l) > 0 && len(right) > 0 {
+			n += 3
 		}
-		if keys = t.Keys(rest...); lipgloss.Width(keys) > w {
-			keys = t.keys("", " ", rest)
+		return n
+	}
+	if width() > w {
+		l = slices.DeleteFunc(l, func(p [2]string) bool { return p[1] == "move" })
+	}
+	if width() > w {
+		pad, sep = "", " "
+	}
+	for width() > w && len(l) > 0 {
+		l = l[:len(l)-1]
+	}
+	lk, rk := t.keys(pad, sep, l), t.keys(pad, sep, right)
+	gap := w - lipgloss.Width(lk) - lipgloss.Width(rk)
+	if status != "" {
+		need := lipgloss.Width(status) + 3
+		if len(right) > 0 {
+			need += 3
+		}
+		if gap >= need {
+			lk += "   " + status
+			gap -= 3 + lipgloss.Width(status)
+		} else {
+			above = lipgloss.NewStyle().MaxWidth(w).Render(" " + status)
 		}
 	}
-	keys = lipgloss.NewStyle().MaxWidth(w).Render(keys)
-	switch {
-	case status == "":
-	case lipgloss.Width(keys)+3+lipgloss.Width(status) <= w:
-		keys += "   " + status
-	default:
-		above = lipgloss.NewStyle().MaxWidth(w).Render(" " + status)
+	keys = lk
+	if len(right) > 0 {
+		keys += strings.Repeat(" ", max(gap, 1)) + rk
 	}
-	return above, keys
+	return above, lipgloss.NewStyle().MaxWidth(w).Render(keys)
 }
 
 // Frame draws a rounded, titled box inner cells wide. head lines sit above a divider; pass nil for none.

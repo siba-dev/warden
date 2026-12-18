@@ -20,26 +20,32 @@ import (
 )
 
 // screen is a full screen shown instead of home (the kits or profiles screen). It gets every
-// key but ctrl+c, and next says where to go: "" to stay, "home", "kits" or "profiles".
+// key but ctrl+c (and q while it is not typing), and next says where to go: "" to stay,
+// "home", "kits" or "profiles".
 type screen interface {
 	update(tea.Msg) (screen, tea.Cmd)
-	view(w, avail int) (body string, keys [][2]string, status string)
+	view(w, avail int) (body string, keys, right [][2]string, status string)
 	next() string
+	typing() bool
 }
 
 // wrap adapts a sub-screen's value-receiver model to screen.
 type wrap[M interface {
 	Update(tea.Msg) (M, tea.Cmd)
-	View(w, avail int) (string, [][2]string, string)
+	View(w, avail int) (string, [][2]string, [][2]string, string)
 	Next() string
+	Typing() bool
 }] struct{ m M }
 
 func (s wrap[M]) update(msg tea.Msg) (screen, tea.Cmd) {
 	m, cmd := s.m.Update(msg)
 	return wrap[M]{m}, cmd
 }
-func (s wrap[M]) view(w, avail int) (string, [][2]string, string) { return s.m.View(w, avail) }
-func (s wrap[M]) next() string                                    { return s.m.Next() }
+func (s wrap[M]) view(w, avail int) (string, [][2]string, [][2]string, string) {
+	return s.m.View(w, avail)
+}
+func (s wrap[M]) next() string { return s.m.Next() }
+func (s wrap[M]) typing() bool { return s.m.Typing() }
 
 // quitWindow is how long the second ctrl+c is accepted.
 const quitWindow = 2 * time.Second
@@ -87,12 +93,13 @@ type Model struct {
 	fetching      bool                     // an `sbx ls` is in flight
 	quitArm       int                      // non-zero while a second ctrl+c will quit; identifies the timer that disarms it
 	quitSeq       int
-	chooser       *chooser              // non-nil while picking the selected project's profile
-	job           *job                  // non-nil while a sandbox is being created, updated or removed
-	ask           *ask                  // non-nil while confirming an update or a delete
-	seq           int                   // numbers jobs and sync checks, so a stale result is ignored
-	syncs         map[string]*syncState // the last sync check per project directory
-	syncAfterLoad bool                  // check the selected project's sandbox when the next sbx ls arrives
+	chooser       *chooser                                        // non-nil while picking the selected project's profile
+	job           *job                                            // non-nil while a sandbox is being created, updated or removed
+	ask           *ask                                            // non-nil while confirming an update or a delete
+	seq           int                                             // numbers jobs and sync checks, so a stale result is ignored
+	syncs         map[string]*syncState                           // the last sync check per project directory
+	syncAfterLoad bool                                            // check the selected project's sandbox when the next sbx ls arrives
+	exec          func(tea.ExecCommand, tea.ExecCallback) tea.Cmd // hands the terminal over; nil is tea.Exec (tests replace it)
 	w, h          int
 }
 
@@ -166,6 +173,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case doneMsg:
 		return m.done(msg)
+	case launchedMsg:
+		return m.launched(msg)
 	case syncMsg:
 		return m.synced(msg), nil
 	case pollMsg:
@@ -213,6 +222,9 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Tick(quitWindow, func(time.Time) tea.Msg { return disarmMsg(id) })
 	}
 	m.status = ""
+	if msg.String() == "q" && !m.typing() { // q quits from every screen but a text field
+		return m, tea.Quit
+	}
 	switch {
 	case m.sub != nil:
 		var cmd tea.Cmd
@@ -246,8 +258,6 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	switch msg.String() {
-	case "q":
-		return m, tea.Quit
 	case "up", "down":
 		old := m.cursor
 		if msg.String() == "up" {
@@ -259,11 +269,13 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.checkSync(m.store.Dirs[m.cursor])
 		}
 	case "a", "enter":
-		if len(m.store.Dirs) == 0 || msg.String() == "a" {
-			p := dirpicker.New("")
-			p.SetHeight(m.h - pickerChrome)
-			m.picker = &p
+		if len(m.store.Dirs) > 0 && msg.String() == "enter" {
+			cmd := m.launch()
+			return m, cmd
 		}
+		p := dirpicker.New("")
+		p.SetHeight(m.h - pickerChrome)
+		m.picker = &p
 	case "d":
 		m.confirm, m.confirmRemove = len(m.store.Dirs) > 0, false
 	case "r":
@@ -276,9 +288,6 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.askDelete()
 	case "s":
 		m.openChooser()
-	case "c":
-		cmd := m.create()
-		return m, cmd
 	case "esc":
 		if m.job != nil {
 			m.job.cancel()
@@ -299,11 +308,11 @@ func (m Model) View() tea.View {
 	t := m.th
 	w, avail := max(m.w, 60), max(m.h-chrome, 8)
 	var body string
-	var keys [][2]string
+	var keys, right [][2]string // right: kept flush with the right edge
 	status := m.status
 	switch {
 	case m.sub != nil:
-		body, keys, status = m.sub.view(w, avail)
+		body, keys, right, status = m.sub.view(w, avail)
 	case m.picker != nil:
 		body = m.picker.View(t, w-2)
 		keys = dirpicker.Keys()
@@ -313,6 +322,9 @@ func (m Model) View() tea.View {
 	case m.ask != nil:
 		body = m.askView(w, avail)
 		keys = [][2]string{{"←→", "choose"}, {"enter", "confirm"}, {"y/n", "yes/cancel"}}
+		if m.ask.verb == "run" {
+			keys = [][2]string{{"←→", "choose"}, {"enter", "confirm"}, {"y", "update"}, {"n", "run as it is"}, {"esc", "cancel"}}
+		}
 	case m.confirm:
 		d := m.store.Dirs[m.cursor]
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, t.Frame("Remove project?", min(w-2, 56), nil, []string{
@@ -323,13 +335,15 @@ func (m Model) View() tea.View {
 		body = lipgloss.Place(w, avail, lipgloss.Center, lipgloss.Center, lipgloss.JoinVertical(lipgloss.Center,
 			t.Mark(), "", t.Dim("Your sandboxes, kept in order."), "",
 			t.Dim("Press ")+t.Button(" enter ")+t.Dim(" to add your first project")))
-		keys = [][2]string{{"enter", "add a project"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}
+		keys, right = [][2]string{{"enter", "add a project"}}, switches
 	default:
 		body = m.projectPanes(w, avail-2)
-		keys = append(append([][2]string{{"↑↓", "move"}, {"a", "add"}, {"d", "remove"}, {"s", "profile"}}, m.sandboxKeys()...),
-			[][2]string{{"r", "refresh"}, {"p", "profiles"}, {"k", "kits"}, {"q", "quit"}}...)
+		// r (refresh) works but is not shown: the list refreshes on its own every few seconds.
+		keys = append([][2]string{{"↑↓", "move"}, {"a", "add"}, {"d", "remove"}, {"s", "profile"}}, m.sandboxKeys()...)
+		right = switches
 		if m.job != nil {
-			keys = [][2]string{{"↑↓", "move"}, {"esc", "stop " + m.job.verb}, {"s", "profile"}, {"r", "refresh"}, {"q", "quit"}}
+			keys = [][2]string{{"↑↓", "move"}, {"esc", "stop " + m.job.verb}, {"s", "profile"}}
+			right = nil
 			if status == "" {
 				status = t.Warn("◐ " + m.job.verb + " " + m.job.name + "… this can take a few minutes")
 			}
@@ -338,11 +352,24 @@ func (m Model) View() tea.View {
 	if m.quitArm != 0 {
 		status = t.Notice("Press ctrl+c again to exit")
 	}
-	above, help := t.Footer(w, status, keys...)
+	// Quit is always offered, last on the right: q, or ctrl+c while a text field has the keys.
+	if m.typing() {
+		right = append(right, [2]string{"ctrl+c", "quit"})
+	} else {
+		right = append(right, [2]string{"q", "quit"})
+	}
+	above, help := t.FooterSplit(w, status, keys, right)
 	v := tea.NewView(strings.Join([]string{t.Chip("warden"), "", body, above, help}, "\n"))
 	v.AltScreen = true
 	return v
 }
+
+// switches are the keys that open the other screens, shown on the right of the key help
+// (before quit, which View adds on every screen).
+var switches = [][2]string{{"p", "profiles"}, {"k", "kits"}}
+
+// typing reports whether a text field has the keys, so q is typed rather than quitting.
+func (m Model) typing() bool { return m.sub != nil && m.sub.typing() }
 
 // projectPanes draws the two panes w cells wide, each rows rows tall inside its border.
 func (m Model) projectPanes(w, rows int) string {

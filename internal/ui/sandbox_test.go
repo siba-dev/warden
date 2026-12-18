@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -36,13 +35,12 @@ func okKits() map[string]sbx.KitImage {
 
 func loaded(m Model) Model { return settle(m, m.fetch()) }
 
-func TestAssignProfileAndCreate(t *testing.T) {
-	var created []sbx.CreateSpec
+func TestAssignProfile(t *testing.T) {
 	store := createStore()
-	m := loaded(New(store, sbx.Fake{KitImages: okKits(), Created: &created}))
+	m := loaded(New(store, sbx.Fake{KitImages: okKits()}))
 
-	if m = press(t, m, "c"); !strings.Contains(plain(m), "no profile") || len(created) != 0 {
-		t.Fatalf("c without a profile should say so:\n%s", plain(m))
+	if m = press(t, m, "enter"); !strings.Contains(plain(m), "no profile") {
+		t.Fatalf("enter without a profile should say so:\n%s", plain(m))
 	}
 	if !strings.Contains(plain(m), "none · press s") {
 		t.Errorf("details should offer s:\n%s", plain(m))
@@ -56,17 +54,8 @@ func TestAssignProfileAndCreate(t *testing.T) {
 	if store.ProfileOf(appDir) != "Web dev" {
 		t.Fatalf("assigned = %v", store.Assigned)
 	}
-	if out := plain(m); !strings.Contains(out, "web-dev-app · not created · press c") {
-		t.Errorf("details should name the sandbox:\n%s", out)
-	}
-
-	m = press(t, m, "c")
-	want := []sbx.CreateSpec{{Name: "web-dev-app", Workload: "sbx/claude", Project: appDir, Mixins: []string{pyKit}}}
-	if !reflect.DeepEqual(created, want) {
-		t.Errorf("created %+v, want %+v", created, want)
-	}
-	if out := plain(m); !strings.Contains(out, "✓ created web-dev-app") || m.job != nil {
-		t.Errorf("result:\n%s", out)
+	if out := plain(m); !strings.Contains(out, "web-dev-app · not created · press enter to run") || strings.Contains(out, "create  ") {
+		t.Errorf("details should name the sandbox, and there is no create key:\n%s", out)
 	}
 
 	// s again starts on the current profile; choosing none clears it.
@@ -79,44 +68,24 @@ func TestAssignProfileAndCreate(t *testing.T) {
 	}
 }
 
-func TestCreateStopsOnABrokenKit(t *testing.T) {
-	var created []sbx.CreateSpec
-	store := createStore()
-	store.Assigned = map[string]string{appDir: "Web dev"}
-	kits := okKits()
-	delete(kits, pyKit)
-	m := press(t, loaded(New(store, sbx.Fake{KitImages: kits, Created: &created})), "c")
-	if out := plain(m); !strings.Contains(out, "kit "+pyKit) || len(created) != 0 {
-		t.Errorf("a kit that fails kit inspect must stop it before create (%d created):\n%s", len(created), out)
-	}
-}
-
-func TestCreateRefusals(t *testing.T) {
+func TestRunRefusals(t *testing.T) {
 	for name, c := range map[string]struct {
-		mod  func(s *config.Store, f *sbx.Fake)
+		mod  func(s *config.Store)
 		want string
 	}{
-		"clash": {func(s *config.Store, _ *sbx.Fake) {
-			s.Assigned[otherApp] = "Web dev"
-		}, "is also the sandbox name of"},
-		"removed profile": {func(s *config.Store, _ *sbx.Fake) {
-			s.Assigned[appDir] = "Gone"
-		}, "was removed"},
-		"missing kit": {func(s *config.Store, _ *sbx.Fake) {
-			s.Kits = s.Kits[:1]
-		}, "not in the catalog"},
-		"exists": {func(_ *config.Store, f *sbx.Fake) {
-			f.Sandboxes = []sbx.Sandbox{{Name: "web-dev-app", Status: "stopped", Workspaces: []string{appDir}}}
-		}, "already exists"},
+		"clash":           {func(s *config.Store) { s.Assigned[otherApp] = "Web dev" }, "is also the sandbox name of"},
+		"removed profile": {func(s *config.Store) { s.Assigned[appDir] = "Gone" }, "was removed"},
+		"missing kit":     {func(s *config.Store) { s.Kits = s.Kits[:1] }, "not in the catalog"},
 	} {
-		var created []sbx.CreateSpec
 		store := createStore()
 		store.Assigned = map[string]string{appDir: "Web dev"}
-		f := sbx.Fake{KitImages: okKits(), Created: &created}
-		c.mod(store, &f)
-		m := press(t, loaded(New(store, f)), "c")
-		if out := plain(m); !strings.Contains(out, c.want) || len(created) != 0 {
-			t.Errorf("%s: want %q, %d created:\n%s", name, c.want, len(created), out)
+		c.mod(store)
+		m := loaded(New(store, sbx.Fake{KitImages: okKits()}))
+		var got *launchCmd
+		captureExec(&m, &got)
+		m = press(t, m, "enter")
+		if out := plain(m); !strings.Contains(out, c.want) || got != nil {
+			t.Errorf("%s: want %q, launched %v:\n%s", name, c.want, got != nil, out)
 		}
 	}
 }
@@ -134,28 +103,28 @@ func TestClashIsShownOnBothProjects(t *testing.T) {
 	}
 }
 
-func TestCreateCanBeStopped(t *testing.T) {
-	store := createStore()
-	store.Assigned = map[string]string{appDir: "Web dev"}
-	m := loaded(New(store, sbx.Fake{KitImages: okKits()}))
-	n, cmd := m.key(key("c"))
+func TestUpdateCanBeStopped(t *testing.T) {
+	w := newSyncWorld("stopped")
+	w.fake.KitImages[pyKit] = sbx.KitImage{Image: "sbx-kit-src:py-e81f4c6d2b70"}
+	m := press(t, w.model(), "u")
+	n, cmd := m.key(key("y"))
 	m = n.(Model)
-	if m.job == nil || cmd == nil || !strings.Contains(plain(m), "creating web-dev-app") {
+	if m.job == nil || cmd == nil || !strings.Contains(plain(m), "updating web-dev-app") {
 		t.Fatalf("job not started:\n%s", plain(m))
 	}
-	if n, _ = m.key(key("c")); !strings.Contains(plain(n.(Model)), "already creating") {
-		t.Error("a second c must not start another")
+	if n, _ = m.key(key("u")); !strings.Contains(plain(n.(Model)), "already updating") {
+		t.Error("a second u must not start another")
 	}
 	n, _ = m.key(key("esc"))
 	m = settle(n.(Model), cmd) // the command sees the cancelled context
-	if out := plain(m); !strings.Contains(out, "stopped creating web-dev-app") || m.job != nil {
+	if out := plain(m); !strings.Contains(out, "stopped updating web-dev-app") || m.job != nil {
 		t.Errorf("after esc:\n%s", out)
 	}
 }
 
 func TestJobReportsCancel(t *testing.T) {
 	m := New(createStore(), sbx.Fake{})
-	cmd := m.startJob("creating", "x", func(context.Context) error { return nil })
+	cmd := m.startJob("updating", "x", func(context.Context) error { return nil })
 	m.job.cancel()
 	// The work ignored the context, but the result is reported as cancelled.
 	if msg := cmd().(doneMsg); !errors.Is(msg.err, context.Canceled) {

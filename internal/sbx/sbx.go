@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"strings"
 	"time"
@@ -36,6 +37,7 @@ type Client interface {
 	KitImage(ctx context.Context, ref string) (KitImage, error)
 	Create(ctx context.Context, spec CreateSpec) error
 	Remove(ctx context.Context, name string) error
+	Run(ctx context.Context, spec RunSpec, in io.Reader, out, errw io.Writer) error
 }
 
 // Remove runs `sbx rm --force NAME`. --force skips sbx's own prompt (warden asks first) and
@@ -136,7 +138,8 @@ func cleanErr(stderr string, fallback error) string {
 // returns; a reference not in it does not load. Inspected maps a sandbox name to its
 // `sbx inspect`, KitImages a kit reference to its online `kit inspect`, and TemplateList is
 // `sbx template ls`. A name or reference that is not in a map is an error. Create appends to
-// *Created when it is set and returns CreateErr; Remove does the same with Removed and RemoveErr.
+// *Created when it is set and returns CreateErr; Remove does the same with Removed and
+// RemoveErr, and Run with Ran and RunErr.
 type Fake struct {
 	Sandboxes    []Sandbox
 	Err          error
@@ -148,6 +151,15 @@ type Fake struct {
 	CreateErr    error
 	Removed      *[]string
 	RemoveErr    error
+	Ran          *[]RunSpec
+	RunErr       error
+}
+
+func (f Fake) Run(_ context.Context, spec RunSpec, _ io.Reader, _, _ io.Writer) error {
+	if f.Ran != nil {
+		*f.Ran = append(*f.Ran, spec)
+	}
+	return f.RunErr
 }
 
 func (f Fake) Remove(_ context.Context, name string) error {

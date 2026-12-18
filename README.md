@@ -1,34 +1,38 @@
 # warden
 
-A terminal UI (TUI) for managing Docker sandboxes (`sbx`).
+A convenience layer over Docker sandboxes (`sbx`): a terminal UI and a short command that launch an agent for a project from a saved profile, without spelling out its kits each time.
 
 - Runs on Windows, Linux and macOS.
 - One self-contained binary per OS, no runtime to install.
 
-> **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. You keep a catalog of kits, define profiles (a workload kit, the agent, plus mixins), give each project a profile and create its sandbox from it. Warden shows whether that sandbox still matches its profile, and updates (recreates) or deletes it. It does not start or stop sandboxes.
+> **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. You keep a catalog of kits, define profiles (a workload kit, the agent, plus mixins), give each project a profile and create its sandbox from it. Warden launches it (creating it first when needed) and hands your terminal to the agent, from the TUI or with `warden run`. It shows whether that sandbox still matches its profile, and updates (recreates) or deletes it.
 
 ## Usage
 
 ```
-warden              open the TUI
-warden reset [-y]   delete warden's config (saved projects, kits and profiles); -y skips the prompt
-warden help         show help (also -h and --help, and after reset)
+warden                                           open the TUI
+warden run [DIR|PROJECT] [-p PROFILE] [-- ARGS]  launch a sandbox and attach to its agent
+warden reset [-y]                                delete warden's config (saved projects, kits and profiles); -y skips the prompt
+warden help                                      show help (also -h and --help, and after reset)
 ```
 
 ### Screens and keys
 
 | Screen | Keys |
 |---|---|
-| Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `c` create its sandbox · `u` update its sandbox (asks first) · `x` delete its sandbox (asks first) · `esc` stop a create, update or delete · `r` refresh sandboxes and their status · `p` profiles · `k` kits · `q` quit |
+| Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `enter` run its sandbox (creates it first if needed) · `u` update its sandbox when it is out of date (asks first; shown only then) · `x` delete its sandbox (asks first) · `esc` stop an update or delete · `r` refresh sandboxes and their status (not shown in the key help, since the list refreshes every 5 seconds) · `p` profiles · `k` kits · `q` quit |
+| Update before running | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on run as it is) · `y` update and run · `n` run as it is · `esc` cancel |
 | Update and delete dialogs | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on cancel) · `y` yes · `n` or `esc` cancel |
 | Profile chooser | `↑/↓` move · `enter` choose (`none` clears it) · `esc` cancel |
 | First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
+
+The key help puts the keys that switch screens (`p` profiles, `k` kits) on the right, and `q` quit last, on every screen and dialog. `q` quits from anywhere except a text field in the kit and profile forms; there the key help offers `ctrl+c` (twice) instead.
 | Kits | `↑/↓` move · `a` add · `e` edit name and description · `d` remove (asks first) · `p` profiles · `esc` back |
 | Profiles | `↑/↓` move · `a` add · `e` edit · `d` remove (asks first) · `k` kits · `esc` back |
 | Kit and profile forms | `tab`/`shift+tab` (or `↑/↓`) next/previous field · `←/→` choose the kit type or the profile's workload · `space` tick a mixin · `enter` save · `esc` cancel |
 | Directory chooser | `↑/↓` move · `→`/`enter` open · `←`/`backspace` up · `space` choose this directory · `.` toggle hidden · `esc` cancel |
 | Remove dialogs (projects, kits, profiles) | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on keep) · `y` remove · `n` or `esc` keep |
-| Anywhere | `ctrl+c` twice within 2 seconds to exit (the first press shows a hint) |
+| Anywhere | `q` quits (except while typing in a form) · `ctrl+c` twice within 2 seconds to exit (the first press shows a hint) |
 
 The directory chooser is built in rather than native, so it looks and behaves the same on every OS. It shows directories only and starts in your home directory.
 
@@ -41,22 +45,40 @@ The Details pane lists the `sbx` sandboxes whose workspace is the selected proje
 - Cloud (detached) sandboxes have no workspace and never match. Only local sandboxes are listed.
 - If `sbx` is missing or you are not signed in, the pane says so (for example `not signed in to Docker · try: sbx login`) and warden keeps working. Run `sbx login` once.
 
-### Creating a sandbox from a profile
+### Running a sandbox
 
-Each project can have one profile: press `s` and pick it (or `none`). The Details pane shows it, and the name its sandbox gets: `<profile>-<project folder>`, lower case, with anything other than letters and digits turned into `-`, at most 63 characters. For example, profile `Web dev` on `~/code/warden` gives `web-dev-warden`.
+`enter` on a project, or `warden run` on the command line, launches the project's sandbox and hands your terminal to its agent. Warden comes back (or `warden run` exits, with the agent's exit status) when the agent exits.
 
-Press `c` to create it. Warden first checks every kit of the profile with `sbx kit inspect` (a kit that fails stops it before anything is created), then runs `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...`, without a shell. That can take minutes the first time, while sbx pulls and builds; the status line says so, the rest of warden keeps working, and `esc` stops it (check `sbx ls` afterwards for a half-made sandbox).
+- If the sandbox `<profile>-<folder>` exists, warden attaches to it: `sbx run --name NAME`. A stopped sandbox is started.
+- If not, warden checks every kit of the profile with `sbx kit inspect` and then lets `sbx run --name NAME WORKLOAD PROJECT --kit MIXIN ...` create it and attach. The first run can take minutes while sbx pulls and builds; its progress is shown in the terminal.
+- Before attaching to an existing sandbox, warden checks whether it still matches its profile (as in [Sync status](#sync-status-update-and-delete)). When it is out of date, warden lists what changed and asks whether to update it first: `Update and run` recreates it (`sbx rm --force`, then `sbx run` creates it again, after checking every kit; everything outside the workspace is lost) and attaches; `Run as it is` attaches to it unchanged. In the TUI the question is a dialog when the status is already known (it starts on `Run as it is`; `y` updates, `n` runs as it is, `esc` cancels), and otherwise it is asked on the terminal after `enter`. `warden run` asks on the terminal (`[y/N]`); without a terminal it does not ask and attaches as it is. A sandbox whose status is unknown is attached as it is.
 
-Warden refuses to create when:
+`warden run` picks the directory and profile like this:
+
+```
+warden run                      the current directory, with its project's profile
+warden run ~/code/app           a directory, with its project's profile
+warden run app                  the project whose folder is named app (when ./app is not a directory)
+warden run ~/scratch -p Dev     any directory, with profile Dev (required when it is not a project)
+warden run app -p Other         a project with another profile: runs sandbox other-app, the assignment stays
+warden run . -- --continue      everything after -- goes to the agent
+```
+
+`-p` and `--profile` take the profile's name, ignoring case. A directory that is not a project is not added as one. Warden refuses, before calling `sbx run`, when the profile is missing or uses kits that are not in the catalog, when another project's sandbox would get the same name, and when a sandbox of that name exists for another directory.
+
+### Profiles and sandbox names
+
+Each project can have one profile: press `s` and pick it (or `none`). The Details pane shows it, and the name its sandbox gets: `<profile>-<project folder>`, lower case, with anything other than letters and digits turned into `-`, at most 63 characters. For example, profile `Web dev` on `~/code/warden` gives `web-dev-warden`. Press `enter` to create it and run it (see [Running a sandbox](#running-a-sandbox)); there is no separate create key.
+
+Warden refuses to run it when:
 
 - the project has no profile, or its profile was removed (the Details pane shows `◐ removed`),
 - the profile uses a kit that is not in the catalog,
-- **two projects would get the same sandbox name** (same folder name, same profile): both show the clash; rename a folder or pick another profile,
-- a sandbox of that name already exists for the project.
+- **two projects would get the same sandbox name** (same folder name, same profile): both show the clash; rename a folder or pick another profile.
 
 ### Sync status, update and delete
 
-When you select a project, on `r` and after a create, update or delete, warden checks whether the project's sandbox still matches its profile. It does not check on the 5-second poll, because checking runs `sbx kit inspect` on every kit, which may build a local kit. So after you edit a kit or the profile, press `r`. The Details pane shows:
+When you select a project, on `r` and after an update or delete and after running it, warden checks whether the project's sandbox still matches its profile. It does not check on the 5-second poll, because checking runs `sbx kit inspect` on every kit, which may build a local kit. So after you edit a kit or the profile, press `r`. The Details pane shows:
 
 - `✓ in sync`: every kit builds to the image the sandbox was built from.
 - `⟳ out of date · press u`, with what changed: a kit's content (a local kit's built image, or the digest a registry tag points to), a mixin added or removed, the mixins' order, or the workload.

@@ -1,9 +1,13 @@
 package sbx
 
 import (
+	"bufio"
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,6 +24,14 @@ func TestMain(m *testing.M) {
 }
 
 func fakeSbx(mode string, args []string) int {
+	if len(args) > 0 && args[0] == "run" { // echo the arguments and a line of stdin; exit 3 on request
+		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		fmt.Print(strings.Join(args, " ") + " | " + line)
+		if mode == "exit3" {
+			return 3
+		}
+		return 0
+	}
 	offline := strings.Contains(strings.Join(args, " "), "--offline")
 	switch {
 	case offline:
@@ -69,6 +81,34 @@ func TestInspectKitDaemonDown(t *testing.T) {
 	useFakeSbx(t, "daemon-down")
 	_, err := (Exec{}).InspectKit(context.Background(), "./example-kit")
 	if err == nil || err.Error() != "the sandbox daemon is not running" {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestRunWiresTheTerminal(t *testing.T) {
+	useFakeSbx(t, "ok")
+	var out bytes.Buffer
+	spec := RunSpec{Name: "dev-app", Exists: true, AgentArgs: []string{"--continue"}}
+	if err := (Exec{}).Run(context.Background(), spec, strings.NewReader("hello\n"), &out, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "run --name dev-app -- --continue | hello\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestRunPassesTheExitStatus(t *testing.T) {
+	useFakeSbx(t, "exit3")
+	err := (Exec{}).Run(context.Background(), RunSpec{Name: "x", Exists: true}, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{})
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 3 {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestRunWithoutSbx(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if err := (Exec{}).Run(context.Background(), RunSpec{Name: "x"}, nil, nil, nil); !errors.Is(err, ErrNotInstalled) {
 		t.Errorf("err = %v", err)
 	}
 }
