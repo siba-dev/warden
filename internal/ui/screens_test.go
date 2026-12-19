@@ -31,8 +31,6 @@ func key(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyUp}
 	case "backspace":
 		return tea.KeyPressMsg{Code: tea.KeyBackspace}
-	case "ctrl+f":
-		return tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl}
 	}
 	if len([]rune(s)) != 1 {
 		panic("key: unknown key " + s)
@@ -81,18 +79,19 @@ func typeText(t *testing.T, m Model, s string) Model {
 
 func rendered(m Model) string { return m.View().Content }
 
-// addKit fills the add-kit form on the kits screen: reference, name, and the type
-// (the selector starts on mixin; workload is one step right).
+// addKit fills the add-kit form on the kits screen: name and type first, so that the fetch
+// when focus leaves the reference does not change them, then the reference, then enter.
+// (The type selector starts on mixin; workload is one step right.)
 func addKit(t *testing.T, m Model, ref, name string, workload bool) Model {
 	t.Helper()
-	m = press(t, m, "a")
-	m = typeText(t, m, ref)
-	m = press(t, m, "tab")
+	m = press(t, m, "a", "down")
 	m = typeText(t, m, name)
-	m = press(t, m, "tab", "tab")
-	if workload {
+	m = press(t, m, "down", "down", "right")
+	if !workload {
 		m = press(t, m, "right")
 	}
+	m = press(t, m, "up", "up", "up")
+	m = typeText(t, m, ref)
 	return press(t, m, "enter")
 }
 
@@ -187,18 +186,21 @@ func TestFetchKitFillsForm(t *testing.T) {
 	store := &config.Store{}
 	c := sbx.Fake{Kits: map[string]sbx.KitInfo{
 		"sbx/claude":    {Kind: "sandbox", Name: "claude", DisplayName: "Claude Code", Description: "The Claude agent"},
-		"org/bare:1":    {Kind: "mixin"},
+		"org/py:1":      {Kind: "mixin", Name: "py", Description: "Python tools"},
 		"org/nothing:1": {},
+		"org/agent:1":   {Kind: "workload", Name: "agent"},
+		"org/tools:1":   {Kind: "mixin", Name: "tools"},
 	}}
+	// Leaving the reference fetches; the type follows the kit.
 	m := press(t, New(store, c), "k", "a")
 	m = typeText(t, m, "sbx/claude")
-	m = press(t, m, "ctrl+f")
+	m = press(t, m, "tab")
 	out := rendered(m)
 	if !strings.Contains(out, "Claude Code") || !strings.Contains(out, "The Claude agent") ||
 		!strings.Contains(out, "✓ fetched name, description, type from the kit") {
-		t.Fatalf("ctrl+f should fill the form from the kit:\n%s", out)
+		t.Fatalf("leaving the reference should fill the form from the kit:\n%s", out)
 	}
-	m = press(t, m, "enter") // the type was set to workload, so the check passes
+	m = press(t, m, "enter")
 	if len(store.Kits) != 1 {
 		t.Fatalf("kit not added:\n%s", rendered(m))
 	}
@@ -206,38 +208,60 @@ func TestFetchKitFillsForm(t *testing.T) {
 		t.Errorf("kit = %+v", k)
 	}
 
-	// A kit that reports only its type keeps what was typed.
-	m = press(t, m, "a")
-	m = typeText(t, m, "org/bare:1")
-	m = press(t, m, "tab")
+	// A typed name stays; only the empty description is filled.
+	m = press(t, m, "a", "down")
 	m = typeText(t, m, "Typed")
-	m = press(t, m, "ctrl+f", "enter")
-	if len(store.Kits) != 2 || store.Kits[1].Name != "Typed" || store.Kits[1].Kind != config.KindMixin {
+	m = press(t, m, "up")
+	m = typeText(t, m, "org/py:1")
+	m = press(t, m, "tab", "enter")
+	if len(store.Kits) != 2 || store.Kits[1].Name != "Typed" || store.Kits[1].Description != "Python tools" {
 		t.Fatalf("kits = %+v\n%s", store.Kits, rendered(m))
 	}
 
-	m = press(t, m, "a")
+	// A type the user chose before the fetch stays, so the check refuses the workload as a mixin.
+	m = press(t, m, "a", "down", "down", "down", "right", "right", "up", "up", "up")
+	m = typeText(t, m, "org/agent:1")
+	m = press(t, m, "tab")
+	if out := rendered(m); !strings.Contains(out, "✓ fetched name from the kit") {
+		t.Errorf("a chosen type should not be fetched:\n%s", out)
+	}
+	if m = press(t, m, "enter"); !strings.Contains(rendered(m), "this is a workload kit, not a mixin") {
+		t.Errorf("the chosen type should be checked:\n%s", rendered(m))
+	}
+	// Choosing the type after the fetch sticks too; tabbing past the same reference does not fetch again.
+	m = press(t, m, "esc", "a")
+	m = typeText(t, m, "org/tools:1")
+	m = press(t, m, "down", "down", "down", "right", "up", "up", "up", "tab", "enter")
+	if !strings.Contains(rendered(m), "this is a mixin kit, not a workload") {
+		t.Errorf("a type chosen after the fetch should stay:\n%s", rendered(m))
+	}
+
+	m = press(t, m, "esc", "a")
 	m = typeText(t, m, "org/nothing:1")
-	if m = press(t, m, "ctrl+f"); !strings.Contains(rendered(m), "reports no name, description or type") {
-		t.Errorf("an empty spec should say so:\n%s", rendered(m))
+	if m = press(t, m, "tab"); strings.Contains(rendered(m), "✓ fetched") || strings.Contains(rendered(m), "✕") {
+		t.Errorf("an empty spec should leave the form quiet:\n%s", rendered(m))
 	}
 	m = press(t, m, "esc", "a")
 	m = typeText(t, m, "org/missing:1")
-	if m = press(t, m, "ctrl+f"); !strings.Contains(rendered(m), "✕") || !strings.Contains(rendered(m), "Add kit") {
+	if m = press(t, m, "tab"); !strings.Contains(rendered(m), "✕") || !strings.Contains(rendered(m), "Add kit") {
 		t.Errorf("a kit that does not load should show ✕ in the form:\n%s", rendered(m))
 	}
 }
 
-func TestFetchKitWhenEditing(t *testing.T) {
-	store := &config.Store{Kits: []config.Kit{{ID: "sbx/claude", Kind: config.KindMixin, Name: "Old"}}}
+func TestFetchKitFromList(t *testing.T) {
+	store := &config.Store{Kits: []config.Kit{{ID: "sbx/claude", Kind: config.KindMixin, Name: "Old", Description: "old"}}}
 	c := sbx.Fake{Kits: map[string]sbx.KitInfo{"sbx/claude": {Kind: "sandbox", Name: "claude", Description: "agent"}}}
-	m := press(t, New(store, c), "k", "e", "ctrl+f")
-	if !strings.Contains(rendered(m), "the kit is now a workload") {
-		t.Errorf("a changed type should be pointed out:\n%s", rendered(m))
+	m := press(t, New(store, c), "k")
+	if !strings.Contains(rendered(m), "fetch info") {
+		t.Errorf("the key help should offer f:\n%s", rendered(m))
+	}
+	m = press(t, m, "f")
+	if out := rendered(m); !strings.Contains(out, "Edit kit") || !strings.Contains(out, "the kit is now a workload") {
+		t.Errorf("f should open the edit form and point out the changed type:\n%s", out)
 	}
 	m = press(t, m, "enter")
 	if k := store.Kits[0]; k.Name != "claude" || k.Description != "agent" || k.Kind != config.KindMixin {
-		t.Errorf("edit should take name and description but keep the type: %+v", k)
+		t.Errorf("f should replace name and description but keep the type: %+v", k)
 	}
 }
 

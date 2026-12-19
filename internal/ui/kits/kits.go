@@ -40,7 +40,7 @@ type checkedMsg struct {
 	r   sbx.KitCheck
 }
 
-// fetchedMsg carries a FetchKit result for the form's ctrl+f.
+// fetchedMsg carries a FetchKit result for the form.
 type fetchedMsg struct {
 	seq int
 	r   sbx.KitCheck
@@ -56,7 +56,9 @@ type Model struct {
 	adding        bool   // the form adds a kit (otherwise it edits the selected one)
 	kind          string // the kind chosen in the form
 	checking      int    // seq of the submit being checked, 0 if none
-	fetching      int    // seq of the ctrl+f fetch running, 0 if none
+	fetching      int    // seq of the fetch running, 0 if none
+	fetchedRef    string // the reference last fetched in the add form
+	kindTouched   bool   // the user chose the type in the add form, so a fetch leaves it
 	seq           int
 	formErr       string
 	confirmRemove bool
@@ -184,6 +186,11 @@ func (m Model) key(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		if len(m.store.Kits) > 0 {
 			m.openForm(false)
 		}
+	case "f":
+		if len(m.store.Kits) > 0 {
+			m.openForm(false)
+			return m.fetchKit(m.store.Kits[m.cursor].ID)
+		}
 	case "d":
 		if len(m.store.Kits) == 0 {
 			break
@@ -215,6 +222,7 @@ func (m *Model) openForm(add bool) {
 	m.form.SetPlaceholder(fName, "shown in lists")
 	m.form.SetPlaceholder(fDesc, "optional")
 	m.adding, m.mode, m.formErr, m.checking, m.fetching, m.kind = add, editing, "", 0, 0, config.KindMixin
+	m.fetchedRef, m.kindTouched = "", false
 	if add {
 		m.form.AddSlots("Type")
 	} else {
@@ -234,10 +242,9 @@ func (m Model) formKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	case "enter":
 		return m.submit()
-	case "ctrl+f":
-		return m.fetchKit()
 	case "left", "right":
 		if m.adding && m.form.Focus() == fKind {
+			m.kindTouched = true
 			if m.kind == config.KindMixin {
 				m.kind = config.KindWorkload
 			} else {
@@ -249,20 +256,26 @@ func (m Model) formKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.form.Focus() == fKind && msg.Text != "" {
 		return m, nil // typing on the selector does nothing
 	}
+	was := m.form.Focus()
 	var cmd tea.Cmd
 	m.form, cmd = m.form.Update(msg)
+	if m.adding && was == fRef && m.form.Focus() != fRef {
+		if ref := m.form.Value(fRef); ref != "" && ref != m.fetchedRef {
+			m.fetchedRef = ref
+			var fetch tea.Cmd
+			m, fetch = m.fetchKit(ref)
+			return m, tea.Batch(cmd, fetch)
+		}
+	}
 	return m, cmd
 }
 
-// fetchKit starts fetching the form's kit with `sbx kit inspect`, to fill in its name,
-// description and (when adding) type.
-func (m Model) fetchKit() (Model, tea.Cmd) {
-	if m.checking != 0 || m.fetching != 0 {
+// fetchKit starts fetching kit ref with `sbx kit inspect`, to fill in the form's name,
+// description and (when adding) type. The add form fetches when focus leaves the reference;
+// f on the list opens the edit form and fetches.
+func (m Model) fetchKit(ref string) (Model, tea.Cmd) {
+	if m.checking != 0 {
 		return m, nil
-	}
-	ref := m.form.Value(fRef)
-	if !m.adding {
-		ref = m.store.Kits[m.cursor].ID
 	}
 	if _, _, err := sbx.NormalizeKit(ref); err != nil {
 		m.formErr = m.th.Err("✕ " + err.Error())
@@ -278,8 +291,10 @@ func (m Model) fetchKit() (Model, tea.Cmd) {
 	}
 }
 
-// fetched fills the form from what the kit reports. A value the kit does not report leaves the
-// field as it is; the type is taken only when adding, since a kit's type cannot change.
+// fetched fills the form from what the kit reports. When adding, it fills only empty fields
+// (the fetch was not asked for) and the type unless the user chose one; a kit's type cannot
+// change, so editing takes name and description only, replacing them (f asked for it).
+// A value the kit does not report leaves the field as it is.
 func (m Model) fetched(msg fetchedMsg) Model {
 	if msg.seq != m.fetching || m.mode != editing {
 		return m // the form was closed since
@@ -295,24 +310,26 @@ func (m Model) fetched(msg fetchedMsg) Model {
 		return m
 	}
 	var got []string
-	if n := r.Info.Title(); n != "" {
-		m.form.SetValue(fName, n)
-		got = append(got, "name")
+	set := func(field int, v, label string) {
+		if v != "" && (!m.adding || m.form.Value(field) == "") {
+			m.form.SetValue(field, v)
+			got = append(got, label)
+		}
 	}
-	if r.Info.Description != "" {
-		m.form.SetValue(fDesc, r.Info.Description)
-		got = append(got, "description")
-	}
+	set(fName, r.Info.Title(), "name")
+	set(fDesc, r.Info.Description, "description")
 	kindOK := validKind(r.Info.Kind)
-	if kindOK && m.adding {
+	if kindOK && m.adding && !m.kindTouched {
 		m.kind = r.Info.Kind
 		got = append(got, "type")
 	}
 	switch {
 	case !m.adding && kindOK && r.Info.Kind != m.kind:
 		m.formErr = t.Warn("◐ the kit is now a " + r.Info.Kind + "; add it again to change its type")
+	case len(got) == 0 && m.adding:
+		m.formErr = ""
 	case len(got) == 0:
-		m.formErr = t.Warn("◐ the kit reports no name, description or type")
+		m.formErr = t.Warn("◐ the kit reports no name or description")
 	default:
 		m.formErr = t.OK("✓ fetched " + strings.Join(got, ", ") + " from the kit")
 	}
@@ -375,7 +392,7 @@ func (m Model) View(w, avail int) (body string, keys, right [][2]string, status 
 	t := m.th
 	switch {
 	case m.mode == editing:
-		keys := [][2]string{{"tab", "next field"}, {"ctrl+f", "fetch from kit"}, {"enter", "save"}, {"esc", "cancel"}}
+		keys := [][2]string{{"tab", "next field"}, {"enter", "save"}, {"esc", "cancel"}}
 		if m.adding && m.form.Focus() == fKind {
 			keys = append([][2]string{{"←→", "type"}}, keys...)
 		}
@@ -400,7 +417,7 @@ func (m Model) View(w, avail int) (body string, keys, right [][2]string, status 
 		names[i] = k.Name + " · " + kindLabel(k.Kind)
 	}
 	body = t.Panes("Kits", names, m.cursor, "Details", m.details(theme.DetailsWidth(w)), w, avail-2)
-	return body, [][2]string{{"↑↓", "move"}, {"a", "add"}, {"e", "edit"}, {"d", "remove"}, {"esc", "back"}}, [][2]string{{"p", "profiles"}}, m.status
+	return body, [][2]string{{"↑↓", "move"}, {"a", "add"}, {"e", "edit"}, {"f", "fetch info"}, {"d", "remove"}, {"esc", "back"}}, [][2]string{{"p", "profiles"}}, m.status
 }
 
 func (m Model) details(w int) []string {
@@ -469,10 +486,10 @@ func (m Model) formView(w, avail int) string {
 	}
 	lines = append(lines, f.Line(t, "Type", m.adding && f.Focus() == fKind, kind))
 	hint := []string{"Path, ZIP, git+https:// URL or registry ref (sbx/claude).",
-		"ctrl+f fills in name, description and type from the kit."}
+		"Name, description and type are fetched from the kit."}
 	if !m.adding {
 		hint = []string{"Reference and type cannot change; add a new kit instead.",
-			"ctrl+f fills in name and description from the kit."}
+			"f on the kit list fetches name and description from the kit."}
 	}
 	lines = append(lines, "", " "+t.Dim(hint[0]), " "+t.Dim(hint[1]))
 	if m.formErr != "" {
