@@ -104,6 +104,12 @@ jobs:
           echo "$DOCKER_PAT" | sbx login --username "$DOCKER_USERNAME" --password-stdin
           echo "signed_in=true" >> "$GITHUB_OUTPUT"
 
+      # sbx takes remote kits only from Docker Hub by default; the test also uses a git kit
+      # from github.com/docker/sandbox-kit-spec.
+      - name: Allow git kits from github.com/docker/
+        if: steps.login.outputs.signed_in == 'true'
+        run: sbx settings set kit.allowedSources '["docker.io/","github.com/docker/"]'
+
       - name: Test against the real sbx
         if: steps.login.outputs.signed_in == 'true'
         env:
