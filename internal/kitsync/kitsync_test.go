@@ -236,3 +236,22 @@ func TestCheckRealOrder(t *testing.T) {
 		t.Errorf("local edited = %v %v", s.State, s.Changes)
 	}
 }
+
+// A sandbox with only its workload, as sbx v0.57.0 builds it: sbx.AppliedKits gives the
+// assembled image's digest as its one kit.
+func TestCheckWorkloadOnly(t *testing.T) {
+	p := config.Profile{Name: "Dev", Workload: "sbx/claude"}
+	in := Input{
+		Profile: &p,
+		Refs:    []string{"docker.io/sbx/claude@" + claudeDigest},
+		Applied: []sbx.AppliedKit{{Index: 0, Digest: claudeDigest}},
+		Current: map[string]Current{"sbx/claude": {Image: sbx.KitImage{Image: "docker.io/sbx/claude@" + claudeDigest, Digest: claudeDigest}}},
+	}
+	if s := Check(in); s.State != InSync {
+		t.Errorf("unchanged = %+v", s)
+	}
+	in.Current["sbx/claude"] = Current{Image: sbx.KitImage{Image: "docker.io/sbx/claude@" + digest("7"), Digest: digest("7")}}
+	if s := Check(in); s.State != OutOfDate || !reflect.DeepEqual(s.Changes, []Change{{KitChanged, "sbx/claude"}}) {
+		t.Errorf("new workload image = %+v", s)
+	}
+}
