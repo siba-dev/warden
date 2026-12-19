@@ -1,0 +1,67 @@
+name: sbx end-to-end
+
+# Runs warden's sbx client against the real, latest sbx on Linux (TestRealSbx in
+# internal/kitsync): kit inspect, create, ls, the sync check before and after a kit edit,
+# update and rm. The weekly run catches a new sbx release that breaks warden.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1" # Mondays 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sbx-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Real sbx (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Install sbx
+        run: |
+          curl -fsSL https://get.docker.com | sudo REPO_ONLY=1 sh
+          sudo apt-get install -y docker-sbx
+          sbx version || sbx --version
+
+      - name: Sign in to Docker
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PAT: ${{ secrets.DOCKER_PAT }}
+        run: |
+          if [ -z "$DOCKER_PAT" ] || [ -z "$DOCKER_USERNAME" ]; then
+            echo "::warning::DOCKER_USERNAME or DOCKER_PAT is not set; running without signing in"
+            exit 0
+          fi
+          echo "$DOCKER_PAT" | sbx login --username "$DOCKER_USERNAME" --password-stdin
+
+      - name: Test against the real sbx
+        env:
+          WARDEN_SBX_E2E: "1"
+        run: go test -run TestRealSbx -v -timeout 35m ./internal/kitsync
+
+      - name: Leftover sandboxes
+        if: always()
+        run: |
+          sbx ls || true
+          for name in $(sbx ls --json 2>/dev/null | jq -r '.[].name' | grep '^warden-e2e-' || true); do
+            sbx rm --force "$name" || true
+          done
