@@ -1,0 +1,136 @@
+name: sbx end-to-end
+
+# Runs warden's sbx client against the real sbx on Linux (TestRealSbx in internal/kitsync):
+# kit inspect, create, ls, the sync check before and after a kit edit, update and rm.
+# Every run tests each supported version in .github/sbx-versions, side by side. The weekly
+# run also tests the newest sbx and fails while it is not in that list, so a new release gets
+# checked and added (or warden fixed). A manual run can test one version instead.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1" # Mondays 05:17 UTC
+  workflow_dispatch:
+    inputs:
+      sbx-version:
+        description: One sbx version to test (such as 0.57.0, or latest); empty tests the supported ones and the newest
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sbx-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  versions:
+    name: sbx versions
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        env:
+          ONE: ${{ inputs.sbx-version }}
+          LATEST: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          if [ -n "$ONE" ]; then
+            list="$(jq -cn --arg v "$ONE" '[$v]')"
+          else
+            list="$(grep -v '^\s*#' .github/sbx-versions | grep -v '^\s*$' | jq -Rnc '[inputs | gsub("\\s"; "")]')"
+            if [ "$LATEST" = true ]; then
+              list="$(jq -c '. + ["latest"]' <<<"$list")"
+            fi
+          fi
+          echo "list=$list" | tee -a "$GITHUB_OUTPUT"
+
+  e2e:
+    name: Real sbx ${{ matrix.sbx }} (Linux)
+    needs: versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        sbx: ${{ fromJSON(needs.versions.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Install sbx ${{ matrix.sbx }}
+        id: install
+        env:
+          WANT: ${{ matrix.sbx }}
+        run: |
+          curl -fsSL https://get.docker.com | sudo REPO_ONLY=1 sh
+          if [ "$WANT" = latest ]; then
+            sudo apt-get install -y docker-sbx
+          else
+            pkg="$(apt-cache madison docker-sbx | awk -v v="$WANT-" 'index($3, v) == 1 { print $3; exit }')"
+            if [ -z "$pkg" ]; then
+              echo "::error::sbx $WANT is not in Docker's apt repository"
+              apt-cache madison docker-sbx
+              exit 1
+            fi
+            sudo apt-get install -y "docker-sbx=$pkg"
+          fi
+          sbx version || sbx --version
+          echo "version=$(dpkg-query -W -f='${Version}' docker-sbx | cut -d- -f1)" | tee -a "$GITHUB_OUTPUT"
+
+      # sbx needs a Docker sign-in for everything warden runs. Without the secrets (not set
+      # yet, or a PR from a fork) the test is skipped with a warning instead of failing.
+      - name: Sign in to Docker
+        id: login
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PAT: ${{ secrets.DOCKER_PAT }}
+        run: |
+          if [ -z "$DOCKER_PAT" ] || [ -z "$DOCKER_USERNAME" ]; then
+            echo "::warning::DOCKER_USERNAME or DOCKER_PAT is not set, so the real-sbx test is skipped"
+            exit 0
+          fi
+          echo "$DOCKER_PAT" | sbx login --username "$DOCKER_USERNAME" --password-stdin
+          echo "signed_in=true" >> "$GITHUB_OUTPUT"
+
+      # sbx takes remote kits only from Docker Hub by default; the test also uses a git kit
+      # from github.com/docker/sandbox-kit-spec.
+      - name: Allow git kits from github.com/docker/
+        if: steps.login.outputs.signed_in == 'true'
+        run: sbx settings set kit.allowedSources '["docker.io/","github.com/docker/"]'
+
+      - name: Test against the real sbx
+        if: steps.login.outputs.signed_in == 'true'
+        env:
+          WARDEN_SBX_E2E: "1"
+        run: go test -run TestRealSbx -v -timeout 35m ./internal/kitsync
+
+      - name: Leftover sandboxes
+        if: always() && steps.login.outputs.signed_in == 'true'
+        run: |
+          sbx ls || true
+          for name in $(sbx ls --json 2>/dev/null | jq -r '.[].name' | grep '^warden-e2e-' || true); do
+            sbx rm --force "$name" || true
+          done
+
+      # Last, so a new release is tested even while it is not supported yet.
+      - name: Newest sbx is in the supported list
+        if: matrix.sbx == 'latest'
+        env:
+          VERSION: ${{ steps.install.outputs.version }}
+        run: |
+          if ! grep -qx "$VERSION" <(grep -v '^\s*#' .github/sbx-versions | tr -d ' \t'); then
+            echo "::error::sbx $VERSION is out and not in .github/sbx-versions. If the test above passed, add it there."
+            exit 1
+          fi
