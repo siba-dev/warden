@@ -40,6 +40,12 @@ type checkedMsg struct {
 	r   sbx.KitCheck
 }
 
+// readMsg carries a ReadKit result for the form's ctrl+r.
+type readMsg struct {
+	seq int
+	r   sbx.KitCheck
+}
+
 type Model struct {
 	store         *config.Store
 	sbx           sbx.Client
@@ -50,6 +56,7 @@ type Model struct {
 	adding        bool   // the form adds a kit (otherwise it edits the selected one)
 	kind          string // the kind chosen in the form
 	checking      int    // seq of the submit being checked, 0 if none
+	reading       int    // seq of the ctrl+r read running, 0 if none
 	seq           int
 	formErr       string
 	confirmRemove bool
@@ -95,6 +102,8 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 		m.form.SetTheme(m.th)
 	case checkedMsg:
 		return m.checked(msg), nil
+	case readMsg:
+		return m.read(msg), nil
 	case tea.KeyPressMsg:
 		return m.key(msg)
 	case tea.PasteMsg:
@@ -205,7 +214,7 @@ func (m *Model) openForm(add bool) {
 	m.form.SetPlaceholder(fRef, "~/kits/python or ghcr.io/org/kit:1")
 	m.form.SetPlaceholder(fName, "shown in lists")
 	m.form.SetPlaceholder(fDesc, "optional")
-	m.adding, m.mode, m.formErr, m.checking, m.kind = add, editing, "", 0, config.KindMixin
+	m.adding, m.mode, m.formErr, m.checking, m.reading, m.kind = add, editing, "", 0, 0, config.KindMixin
 	if add {
 		m.form.AddSlots("Type")
 	} else {
@@ -221,10 +230,12 @@ func (m *Model) openForm(add bool) {
 func (m Model) formKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
-		m.mode, m.checking = listing, 0
+		m.mode, m.checking, m.reading = listing, 0, 0
 		return m, nil
 	case "enter":
 		return m.submit()
+	case "ctrl+r":
+		return m.readKit()
 	case "left", "right":
 		if m.adding && m.form.Focus() == fKind {
 			if m.kind == config.KindMixin {
@@ -243,8 +254,73 @@ func (m Model) formKey(msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	return m, cmd
 }
 
+// readKit starts reading the form's kit with `sbx kit inspect`, to fill in its name,
+// description and (when adding) type.
+func (m Model) readKit() (Model, tea.Cmd) {
+	if m.checking != 0 || m.reading != 0 {
+		return m, nil
+	}
+	ref := m.form.Value(fRef)
+	if !m.adding {
+		ref = m.store.Kits[m.cursor].ID
+	}
+	if _, _, err := sbx.NormalizeKit(ref); err != nil {
+		m.formErr = m.th.Err("✕ " + err.Error())
+		return m, nil
+	}
+	m.seq++
+	m.reading, m.formErr = m.seq, m.th.Warn("◐ Reading the kit…")
+	c, seq := m.sbx, m.seq
+	return m, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute) // a v3 kit may be built
+		defer cancel()
+		return readMsg{seq, sbx.ReadKit(ctx, c, ref)}
+	}
+}
+
+// read fills the form from what the kit reports. A value the kit does not report leaves the
+// field as it is; the type is taken only when adding, since a kit's type cannot change.
+func (m Model) read(msg readMsg) Model {
+	if msg.seq != m.reading || m.mode != editing {
+		return m // the form was closed since
+	}
+	m.reading = 0
+	t, r := m.th, msg.r
+	switch {
+	case r.Err != nil:
+		m.formErr = t.Err("✕ " + r.Err.Error())
+		return m
+	case r.Note != "":
+		m.formErr = t.Warn("◐ cannot read the kit: " + r.Note)
+		return m
+	}
+	var got []string
+	if n := r.Info.Title(); n != "" {
+		m.form.SetValue(fName, n)
+		got = append(got, "name")
+	}
+	if r.Info.Description != "" {
+		m.form.SetValue(fDesc, r.Info.Description)
+		got = append(got, "description")
+	}
+	kindOK := validKind(r.Info.Kind)
+	if kindOK && m.adding {
+		m.kind = r.Info.Kind
+		got = append(got, "type")
+	}
+	switch {
+	case !m.adding && kindOK && r.Info.Kind != m.kind:
+		m.formErr = t.Warn("◐ the kit is now a " + r.Info.Kind + "; add it again to change its type")
+	case len(got) == 0:
+		m.formErr = t.Warn("◐ the kit reports no name, description or type")
+	default:
+		m.formErr = t.OK("✓ read " + strings.Join(got, ", ") + " from the kit")
+	}
+	return m
+}
+
 func (m Model) submit() (Model, tea.Cmd) {
-	if m.checking != 0 {
+	if m.checking != 0 || m.reading != 0 {
 		return m, nil
 	}
 	if m.form.Value(fName) == "" {
@@ -299,7 +375,7 @@ func (m Model) View(w, avail int) (body string, keys, right [][2]string, status 
 	t := m.th
 	switch {
 	case m.mode == editing:
-		keys := [][2]string{{"tab", "next field"}, {"enter", "save"}, {"esc", "cancel"}}
+		keys := [][2]string{{"tab", "next field"}, {"ctrl+r", "read kit"}, {"enter", "save"}, {"esc", "cancel"}}
 		if m.adding && m.form.Focus() == fKind {
 			keys = append([][2]string{{"←→", "type"}}, keys...)
 		}
@@ -392,11 +468,13 @@ func (m Model) formView(w, avail int) string {
 		}
 	}
 	lines = append(lines, f.Line(t, "Type", m.adding && f.Focus() == fKind, kind))
-	hint := "Path, ZIP, git+https:// URL or registry ref (sbx/claude)."
+	hint := []string{"Path, ZIP, git+https:// URL or registry ref (sbx/claude).",
+		"ctrl+r fills in name, description and type from the kit."}
 	if !m.adding {
-		hint = "Reference and type cannot change; add a new kit instead."
+		hint = []string{"Reference and type cannot change; add a new kit instead.",
+			"ctrl+r fills in name and description from the kit."}
 	}
-	lines = append(lines, "", " "+t.Dim(hint))
+	lines = append(lines, "", " "+t.Dim(hint[0]), " "+t.Dim(hint[1]))
 	if m.formErr != "" {
 		lines = append(lines, theme.Wrap(m.formErr, inner-1)...)
 	}

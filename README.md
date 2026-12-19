@@ -29,7 +29,7 @@ warden help                                      show help (also -h and --help, 
 The key help puts the keys that switch screens (`p` profiles, `k` kits) on the right, and `q` quit last, on every screen and dialog. `q` quits from anywhere except a text field in the kit and profile forms; there the key help offers `ctrl+c` (twice) instead.
 | Kits | `↑/↓` move · `a` add · `e` edit name and description · `d` remove (asks first) · `p` profiles · `esc` back |
 | Profiles | `↑/↓` move · `a` add · `e` edit · `d` remove (asks first) · `k` kits · `esc` back |
-| Kit and profile forms | `tab`/`shift+tab` (or `↑/↓`) next/previous field · `←/→` choose the kit type or the profile's workload · `space` tick a mixin · `enter` save · `esc` cancel |
+| Kit and profile forms | `tab`/`shift+tab` (or `↑/↓`) next/previous field · `←/→` choose the kit type or the profile's workload · `space` tick a mixin · `ctrl+r` read the kit's name, description and type from `sbx` (kit form) · `enter` save · `esc` cancel |
 | Directory chooser | `↑/↓` move · `→`/`enter` open · `←`/`backspace` up · `space` choose this directory · `.` toggle hidden · `esc` cancel |
 | Remove dialogs (projects, kits, profiles) | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on keep) · `y` remove · `n` or `esc` keep |
 | Anywhere | `q` quits (except while typing in a form) · `ctrl+c` twice within 2 seconds to exit (the first press shows a hint) |
@@ -104,6 +104,8 @@ A kit has four values:
   The id is the kit's key: it cannot be changed. To point at another kit, add a new one.
 - **Type**: `workload` or `mixin`, chosen with `←/→` when you add the kit (stored as `kind`). It cannot be changed either.
 - **Name** (required) and **Description**, which you can edit.
+
+Press `ctrl+r` in the kit form to read these from the kit itself (`sbx --no-input kit inspect --format json`): the name (its `displayName`, else `name`), the `description` and, when adding, the type. A value the kit does not report leaves the field as it is, and you can still change everything before saving. When editing, only name and description are taken; if the kit's type has changed, the form says so (add it again to change it). Reading needs the sbx daemon, like the check below, and can take a few seconds for a git, registry or v3 kit.
 
 When you add a kit, and each time you open the kit screen, warden checks it:
 
