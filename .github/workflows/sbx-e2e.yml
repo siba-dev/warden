@@ -1,8 +1,10 @@
 name: sbx end-to-end
 
-# Runs warden's sbx client against the real, latest sbx on Linux (TestRealSbx in
-# internal/kitsync): kit inspect, create, ls, the sync check before and after a kit edit,
-# update and rm. The weekly run catches a new sbx release that breaks warden.
+# Runs warden's sbx client against the real sbx on Linux (TestRealSbx in internal/kitsync):
+# kit inspect, create, ls, the sync check before and after a kit edit, update and rm.
+# Pull requests and pushes test the pinned SBX_VERSION, so a new sbx release cannot turn an
+# unrelated PR red. The weekly run (and a manual run, by default) tests the newest sbx, to
+# catch a release that breaks warden; then bump SBX_VERSION.
 on:
   push:
     branches: [main]
@@ -10,9 +12,16 @@ on:
   schedule:
     - cron: "17 5 * * 1" # Mondays 05:17 UTC
   workflow_dispatch:
+    inputs:
+      sbx-version:
+        description: sbx version to test (such as 0.57.0), or "latest"
+        default: latest
 
 permissions:
   contents: read
+
+env:
+  SBX_VERSION: "0.57.0" # the sbx version warden is tested against on PRs
 
 concurrency:
   group: sbx-e2e-${{ github.ref }}
@@ -37,9 +46,21 @@ jobs:
           ls -l /dev/kvm
 
       - name: Install sbx
+        env:
+          WANT: ${{ github.event_name == 'schedule' && 'latest' || inputs.sbx-version || env.SBX_VERSION }}
         run: |
           curl -fsSL https://get.docker.com | sudo REPO_ONLY=1 sh
-          sudo apt-get install -y docker-sbx
+          if [ "$WANT" = latest ]; then
+            sudo apt-get install -y docker-sbx
+          else
+            pkg="$(apt-cache madison docker-sbx | awk -v v="$WANT-" 'index($3, v) == 1 { print $3; exit }')"
+            if [ -z "$pkg" ]; then
+              echo "::error::sbx $WANT is not in Docker's apt repository"
+              apt-cache madison docker-sbx
+              exit 1
+            fi
+            sudo apt-get install -y "docker-sbx=$pkg"
+          fi
           sbx version || sbx --version
 
       # sbx needs a Docker sign-in for everything warden runs. Without the secrets (not set

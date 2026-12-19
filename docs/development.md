@@ -10,6 +10,8 @@ GOOS=windows GOARCH=amd64 go build -o warden.exe .   # cross-compile (also darwi
 
 CI (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `main`. It checks `gofmt`, `go vet` and that `go.mod` is tidy, runs the tests on Linux, macOS and Windows (plus `-race` on Linux), and cross-compiles for linux, darwin and windows on amd64 and arm64. Dependabot (`.github/dependabot.yml`) opens weekly PRs for Go modules (minor and patch updates grouped into one) and for the GitHub Actions the workflow uses. It does not update the Go version in `go.mod` and `mise.toml`; bump both together by hand.
 
+A second workflow (`.github/workflows/sbx-e2e.yml`) tests warden against the real `sbx` on Linux (`TestRealSbx` in `internal/kitsync`): it creates a sandbox from `sbx/shell` and a local kit, runs the sync check before and after editing the kit, updates and removes it. Pull requests test the sbx version pinned in `SBX_VERSION`; a weekly run tests the newest sbx, and a manual run takes any version. It needs the repository secrets `DOCKER_USERNAME` and `DOCKER_PAT` (a Docker access token with Read scope) and skips the test with a warning without them. To run it locally: `WARDEN_SBX_E2E=1 go test -run TestRealSbx -v -timeout 30m ./internal/kitsync` (it creates and removes one sandbox).
+
 Built on Bubble Tea v2, Bubbles v2 and Lip Gloss v2 (`charm.land/.../v2`). Use the v2 import paths, since the `github.com/charmbracelet/...` ones are deprecated.
 
 ## Layout
