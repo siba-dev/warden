@@ -1,5 +1,5 @@
 // Package form is a small group of labelled text fields with tab/shift+tab focus, themed by
-// internal/theme. A screen can add focus slots of its own after the text fields (AddSlots):
+// internal/theme. Each field is one paragraph that wraps onto more lines as it grows. A screen can add focus slots of its own after the text fields (AddSlots):
 // the form cycles focus through them but leaves their keys and drawing to the screen.
 package form
 
@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -16,7 +16,7 @@ import (
 
 type Model struct {
 	labels []string
-	inputs []textinput.Model
+	inputs []textarea.Model
 	locked []bool   // shown, but not editable and skipped by tab
 	slots  []string // labels of the screen's own focus slots after the text fields
 	focus  int
@@ -26,9 +26,13 @@ type Model struct {
 func New(t theme.Theme, labels ...string) Model {
 	m := Model{labels: labels, locked: make([]bool, len(labels))}
 	for range labels {
-		in := textinput.New()
+		in := textarea.New()
 		in.Prompt = ""
+		in.ShowLineNumbers = false
 		in.CharLimit = 512
+		in.DynamicHeight = true // one row, growing as the text wraps
+		in.MinHeight, in.MaxHeight = 1, 6
+		in.KeyMap.InsertNewline.SetEnabled(false) // a value is one paragraph; enter is the screen's
 		in.SetStyles(styles(t))
 		m.inputs = append(m.inputs, in)
 	}
@@ -36,12 +40,12 @@ func New(t theme.Theme, labels ...string) Model {
 	return m
 }
 
-func styles(t theme.Theme) textinput.Styles {
-	s := textinput.Styles{Cursor: textinput.CursorStyle{Color: t.Accent, Shape: tea.CursorBlock}}
-	s.Focused.Text = lipgloss.NewStyle().Foreground(t.Ink)
-	s.Focused.Placeholder = lipgloss.NewStyle().Foreground(t.Muted)
-	s.Blurred.Text = lipgloss.NewStyle().Foreground(t.Ink)
-	s.Blurred.Placeholder = lipgloss.NewStyle().Foreground(t.Muted)
+func styles(t theme.Theme) textarea.Styles {
+	s := textarea.Styles{Cursor: textarea.CursorStyle{Color: t.Accent, Shape: tea.CursorBlock}}
+	for _, st := range []*textarea.StyleState{&s.Focused, &s.Blurred} {
+		st.Text = lipgloss.NewStyle().Foreground(t.Ink)
+		st.Placeholder = lipgloss.NewStyle().Foreground(t.Muted)
+	}
 	return s
 }
 
@@ -56,8 +60,10 @@ func (m *Model) SetTheme(t theme.Theme) {
 	}
 }
 
-func (m *Model) SetValue(i int, v string)       { m.inputs[i].SetValue(v) }
-func (m Model) Value(i int) string              { return strings.TrimSpace(m.inputs[i].Value()) }
+func (m *Model) SetValue(i int, v string) { m.inputs[i].SetValue(v) }
+func (m Model) Value(i int) string {
+	return strings.TrimSpace(strings.Join(strings.Fields(m.inputs[i].Value()), " ")) // a pasted newline is a space
+}
 func (m *Model) SetPlaceholder(i int, p string) { m.inputs[i].Placeholder = p }
 
 // Lock makes field i read-only; it is still shown. The focus moves off it.
@@ -140,33 +146,25 @@ func (m Model) Line(t theme.Theme, label string, focused bool, value string) str
 	return mark + lbl + value
 }
 
-// View renders the text fields, w cells wide. The focused field is one line that scrolls as
-// you type; any other field whose value is too long wraps onto more lines, so it can be read.
+// View renders the text fields, w cells wide. A value too long for one line wraps onto more,
+// below its first line, also while it is being typed.
 func (m Model) View(t theme.Theme, w int) []string {
 	vw := max(w-m.LabelWidth()-1, 4)
+	indent := strings.Repeat(" ", m.LabelWidth())
 	var out []string
 	for i, in := range m.inputs {
-		focused := i == m.focus
-		if focused && !m.locked[i] {
-			in.SetWidth(vw)
-			out = append(out, m.Line(t, m.labels[i], true, in.View()))
-			continue
-		}
-		style := t.Ink
+		var rows []string
 		if m.locked[i] {
-			style = t.Muted
-		}
-		v := lipgloss.NewStyle().Foreground(style)
-		if in.Value() == "" {
+			rows = strings.Split(t.Dim(lipgloss.Wrap(in.Value(), vw, " /,")), "\n")
+		} else {
 			in.SetWidth(vw)
-			out = append(out, m.Line(t, m.labels[i], focused, in.View())) // the placeholder
-			continue
+			rows = strings.Split(in.View(), "\n")
 		}
-		for j, l := range strings.Split(lipgloss.Wrap(in.Value(), vw, " /,"), "\n") {
+		for j, r := range rows {
 			if j == 0 {
-				out = append(out, m.Line(t, m.labels[i], focused, v.Render(l)))
+				out = append(out, m.Line(t, m.labels[i], i == m.focus, r))
 			} else {
-				out = append(out, strings.Repeat(" ", m.LabelWidth())+v.Render(strings.TrimLeft(l, " ")))
+				out = append(out, indent+r)
 			}
 		}
 	}

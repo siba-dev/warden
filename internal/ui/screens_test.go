@@ -416,6 +416,10 @@ func TestLongDescriptionWraps(t *testing.T) {
 	if m = press(t, m, "e"); !ends(rendered(m)) { // focus is on the name; the description wraps
 		t.Errorf("the edit form should wrap an unfocused description:\n%s", rendered(m))
 	}
+	m = press(t, m, "tab") // the description has the focus
+	if m = typeText(t, m, " more"); !strings.Contains(rendered(m), "every day more") {
+		t.Errorf("the description should wrap while it is edited:\n%s", rendered(m))
+	}
 	if m = press(t, m, "esc", "p"); !ends(rendered(m)) {
 		t.Errorf("the profile details should wrap the description:\n%s", rendered(m))
 	}
