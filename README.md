@@ -27,7 +27,7 @@ warden help                                      show help (also -h and --help, 
 | First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
 
 The key help puts the keys that switch screens (`p` profiles, `k` kits) on the right, and `q` quit last, on every screen and dialog. `q` quits from anywhere except a text field in the kit and profile forms; there the key help offers `ctrl+c` (twice) instead.
-| Kits | `↑/↓` move · `a` add · `e` edit name and description · `d` remove (asks first) · `p` profiles · `esc` back |
+| Kits | `↑/↓` move · `a` add · `e` edit name and description · `f` fetch name and description from the kit, into the edit form · `d` remove (asks first) · `p` profiles · `esc` back |
 | Profiles | `↑/↓` move · `a` add · `e` edit · `d` remove (asks first) · `k` kits · `esc` back |
 | Kit and profile forms | `tab`/`shift+tab` (or `↑/↓`) next/previous field · `←/→` choose the kit type or the profile's workload · `space` tick a mixin · `enter` save · `esc` cancel |
 | Directory chooser | `↑/↓` move · `→`/`enter` open · `←`/`backspace` up · `space` choose this directory · `.` toggle hidden · `esc` cancel |
@@ -104,6 +104,8 @@ A kit has four values:
   The id is the kit's key: it cannot be changed. To point at another kit, add a new one.
 - **Type**: `workload` or `mixin`, chosen with `←/→` when you add the kit (stored as `kind`). It cannot be changed either.
 - **Name** (required) and **Description**, which you can edit.
+
+When you add a kit, warden fetches these from the kit itself as soon as you leave the Kit field (`sbx --no-input kit inspect --format json`): the name (its `displayName`, else `name`), the `description` and the type. It fills only fields that are still empty, and leaves the type alone once you have chosen one; you can change everything before saving. On the kit list, `f` opens the edit form with name and description fetched from the kit, replacing what is there; press `enter` to save or `esc` to keep the old values. The type is not changed then (if the kit reports another type, the form says so; add it again to change it). Fetching needs the sbx daemon, like the check below, and can take a few seconds for a git, registry or v3 kit.
 
 When you add a kit, and each time you open the kit screen, warden checks it:
 

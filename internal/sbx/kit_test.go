@@ -162,3 +162,21 @@ func TestCheckKitWithoutKind(t *testing.T) {
 		t.Errorf("got %+v", r)
 	}
 }
+
+func TestFetchKit(t *testing.T) {
+	ctx := context.Background()
+	c := Fake{Kits: map[string]KitInfo{"org/kit:1": {Kind: "agent", Name: "kit", DisplayName: "My kit", Description: "d"}}}
+	r := FetchKit(ctx, c, "org/kit:1")
+	if r.Err != nil || r.Info.Kind != "workload" || r.Info.Title() != "My kit" || r.Info.Description != "d" || r.Verified {
+		t.Errorf("FetchKit = %+v", r)
+	}
+	if r := FetchKit(ctx, noSbx{}, "org/kit:1"); r.Err != nil || r.Note == "" {
+		t.Errorf("no sbx should be a note, not an error: %+v", r)
+	}
+	if r := FetchKit(ctx, c, "org/other:1"); r.Err == nil {
+		t.Error("a kit sbx cannot load should be an error")
+	}
+	if (KitInfo{Name: "n"}).Title() != "n" {
+		t.Error("Title should fall back to name")
+	}
+}

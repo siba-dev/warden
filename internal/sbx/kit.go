@@ -152,11 +152,10 @@ type KitCheck struct {
 	Err      error     // the kit cannot be used
 }
 
-// CheckKit normalises ref and checks it through `sbx kit inspect`, which must load it and report
-// kind want ("workload" or "mixin"). That needs the sbx daemon; for git and OCI references sbx
-// fetches the kit, which needs the network and, for a private one, a login.
-// A missing sbx leaves the kit unverified rather than rejected.
-func CheckKit(ctx context.Context, c Client, ref, want string) KitCheck {
+// FetchKit normalises ref and fetches it through `sbx kit inspect`, for its name, description and
+// kind. Err is set when the kit cannot be used, Note when sbx is not installed. It does not
+// compare the kind with anything; see CheckKit.
+func FetchKit(ctx context.Context, c Client, ref string) KitCheck {
 	id, src, err := NormalizeKit(ref)
 	r := KitCheck{ID: id, Source: src, Err: err}
 	if err != nil {
@@ -172,6 +171,18 @@ func CheckKit(ctx context.Context, c Client, ref, want string) KitCheck {
 		r.Note = err.Error()
 	case err != nil:
 		r.Err = err
+	}
+	return r
+}
+
+// CheckKit normalises ref and checks it through `sbx kit inspect`, which must load it and report
+// kind want ("workload" or "mixin"). That needs the sbx daemon; for git and OCI references sbx
+// fetches the kit, which needs the network and, for a private one, a login.
+// A missing sbx leaves the kit unverified rather than rejected.
+func CheckKit(ctx context.Context, c Client, ref, want string) KitCheck {
+	r := FetchKit(ctx, c, ref)
+	switch {
+	case r.Err != nil, r.Note != "":
 	case r.Info.Kind == "":
 		r.Note = "sbx loaded it but did not report its type"
 	case r.Info.Kind != want:
@@ -180,4 +191,12 @@ func CheckKit(ctx context.Context, c Client, ref, want string) KitCheck {
 		r.Verified = true
 	}
 	return r
+}
+
+// Title is the name to show for the kit: its displayName (v3), else its name.
+func (k KitInfo) Title() string {
+	if k.DisplayName != "" {
+		return k.DisplayName
+	}
+	return k.Name
 }
