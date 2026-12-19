@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/siba-dev/warden/internal/config"
 	"github.com/siba-dev/warden/internal/sbx"
 )
@@ -127,7 +129,7 @@ func TestJobReportsCancel(t *testing.T) {
 	cmd := m.startJob("updating", "x", func(context.Context) error { return nil })
 	m.job.cancel()
 	// The work ignored the context, but the result is reported as cancelled.
-	if msg := cmd().(doneMsg); !errors.Is(msg.err, context.Canceled) {
+	if msg := cmd().(tea.BatchMsg)[0]().(doneMsg); !errors.Is(msg.err, context.Canceled) {
 		t.Errorf("err = %v", msg.err)
 	}
 }

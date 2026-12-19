@@ -20,9 +20,10 @@ warden help                                      show help (also -h and --help, 
 
 | Screen | Keys |
 |---|---|
-| Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `enter` run its sandbox (creates it first if needed) · `u` update its sandbox when it is out of date (asks first; shown only then) · `x` delete its sandbox (asks first) · `esc` stop an update or delete · `r` refresh sandboxes and their status (not shown in the key help, since the list refreshes every 5 seconds) · `p` profiles · `k` kits · `q` quit |
+| Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `enter` run its sandbox (creates it first if needed) · `u` update its sandbox when it is out of date (asks first; shown only then) · `x` delete its sandbox (asks first) · `esc` stop an update or delete · `l` show the sbx log of the running or last update or delete · `r` refresh sandboxes and their status (not shown in the key help, since the list refreshes every 5 seconds) · `p` profiles · `k` kits · `q` quit |
 | Update before running | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on run as it is) · `y` update and run · `n` run as it is · `esc` cancel |
 | Update and delete dialogs | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on cancel) · `y` yes · `n` or `esc` cancel |
+| sbx log | `↑/↓` (or `k/j`) scroll · `pgup/pgdown` (or `b/space`) page · `g` start · `G` end · `esc` or `l` back |
 | Profile chooser | `↑/↓` move · `enter` choose (`none` clears it) · `esc` cancel |
 | First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
 
@@ -87,6 +88,8 @@ When you select a project, on `r` and after an update or delete and after runnin
 `u` asks first, lists the changes and warns that everything outside the workspace is lost: `sbx` cannot change a sandbox's kits, so an update removes the sandbox and creates it again from the profile. Warden checks every kit before it removes anything, then runs `sbx rm --force` (which stops a running sandbox) and `sbx create`.
 
 `x` deletes the project's sandbox (`sbx rm --force`), after a confirm. The project and its files stay. Both act only on the sandbox named `<profile>-<folder>`. Other sandboxes of the project, made by hand or from another profile, are listed but never touched.
+
+An update or delete runs in the background. Press `l` to watch what `sbx` prints meanwhile: each command (`$ sbx rm --force ...`, `$ sbx create ...`, and `$ sbx kit inspect ...` for the kit checks, which may build a local kit) and its output, live and full screen. It follows the end until you scroll back. The log of the last job stays until the next one starts, so after a failure `l` shows sbx's whole error, not only the one-line summary. When `enter` or `warden run` updates a sandbox, the same output goes to the terminal before `sbx run` takes over.
 
 When you switch a project's profile with `s` and the old profile's sandbox exists, warden asks whether to remove it. Keep it if you use several profiles on one project: switching back finds it again.
 
