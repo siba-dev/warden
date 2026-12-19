@@ -31,8 +31,8 @@ func key(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyUp}
 	case "backspace":
 		return tea.KeyPressMsg{Code: tea.KeyBackspace}
-	case "ctrl+r":
-		return tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl}
+	case "ctrl+f":
+		return tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl}
 	}
 	if len([]rune(s)) != 1 {
 		panic("key: unknown key " + s)
@@ -183,7 +183,7 @@ func TestEditKitKeepsIDAndKind(t *testing.T) {
 	}
 }
 
-func TestReadKitFillsForm(t *testing.T) {
+func TestFetchKitFillsForm(t *testing.T) {
 	store := &config.Store{}
 	c := sbx.Fake{Kits: map[string]sbx.KitInfo{
 		"sbx/claude":    {Kind: "sandbox", Name: "claude", DisplayName: "Claude Code", Description: "The Claude agent"},
@@ -192,11 +192,11 @@ func TestReadKitFillsForm(t *testing.T) {
 	}}
 	m := press(t, New(store, c), "k", "a")
 	m = typeText(t, m, "sbx/claude")
-	m = press(t, m, "ctrl+r")
+	m = press(t, m, "ctrl+f")
 	out := rendered(m)
 	if !strings.Contains(out, "Claude Code") || !strings.Contains(out, "The Claude agent") ||
-		!strings.Contains(out, "✓ read name, description, type from the kit") {
-		t.Fatalf("ctrl+r should fill the form from the kit:\n%s", out)
+		!strings.Contains(out, "✓ fetched name, description, type from the kit") {
+		t.Fatalf("ctrl+f should fill the form from the kit:\n%s", out)
 	}
 	m = press(t, m, "enter") // the type was set to workload, so the check passes
 	if len(store.Kits) != 1 {
@@ -211,27 +211,27 @@ func TestReadKitFillsForm(t *testing.T) {
 	m = typeText(t, m, "org/bare:1")
 	m = press(t, m, "tab")
 	m = typeText(t, m, "Typed")
-	m = press(t, m, "ctrl+r", "enter")
+	m = press(t, m, "ctrl+f", "enter")
 	if len(store.Kits) != 2 || store.Kits[1].Name != "Typed" || store.Kits[1].Kind != config.KindMixin {
 		t.Fatalf("kits = %+v\n%s", store.Kits, rendered(m))
 	}
 
 	m = press(t, m, "a")
 	m = typeText(t, m, "org/nothing:1")
-	if m = press(t, m, "ctrl+r"); !strings.Contains(rendered(m), "reports no name, description or type") {
+	if m = press(t, m, "ctrl+f"); !strings.Contains(rendered(m), "reports no name, description or type") {
 		t.Errorf("an empty spec should say so:\n%s", rendered(m))
 	}
 	m = press(t, m, "esc", "a")
 	m = typeText(t, m, "org/missing:1")
-	if m = press(t, m, "ctrl+r"); !strings.Contains(rendered(m), "✕") || !strings.Contains(rendered(m), "Add kit") {
+	if m = press(t, m, "ctrl+f"); !strings.Contains(rendered(m), "✕") || !strings.Contains(rendered(m), "Add kit") {
 		t.Errorf("a kit that does not load should show ✕ in the form:\n%s", rendered(m))
 	}
 }
 
-func TestReadKitWhenEditing(t *testing.T) {
+func TestFetchKitWhenEditing(t *testing.T) {
 	store := &config.Store{Kits: []config.Kit{{ID: "sbx/claude", Kind: config.KindMixin, Name: "Old"}}}
 	c := sbx.Fake{Kits: map[string]sbx.KitInfo{"sbx/claude": {Kind: "sandbox", Name: "claude", Description: "agent"}}}
-	m := press(t, New(store, c), "k", "e", "ctrl+r")
+	m := press(t, New(store, c), "k", "e", "ctrl+f")
 	if !strings.Contains(rendered(m), "the kit is now a workload") {
 		t.Errorf("a changed type should be pointed out:\n%s", rendered(m))
 	}

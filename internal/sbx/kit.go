@@ -152,10 +152,10 @@ type KitCheck struct {
 	Err      error     // the kit cannot be used
 }
 
-// ReadKit normalises ref and reads it through `sbx kit inspect`, for its name, description and
+// FetchKit normalises ref and fetches it through `sbx kit inspect`, for its name, description and
 // kind. Err is set when the kit cannot be used, Note when sbx is not installed. It does not
 // compare the kind with anything; see CheckKit.
-func ReadKit(ctx context.Context, c Client, ref string) KitCheck {
+func FetchKit(ctx context.Context, c Client, ref string) KitCheck {
 	id, src, err := NormalizeKit(ref)
 	r := KitCheck{ID: id, Source: src, Err: err}
 	if err != nil {
@@ -180,7 +180,7 @@ func ReadKit(ctx context.Context, c Client, ref string) KitCheck {
 // fetches the kit, which needs the network and, for a private one, a login.
 // A missing sbx leaves the kit unverified rather than rejected.
 func CheckKit(ctx context.Context, c Client, ref, want string) KitCheck {
-	r := ReadKit(ctx, c, ref)
+	r := FetchKit(ctx, c, ref)
 	switch {
 	case r.Err != nil, r.Note != "":
 	case r.Info.Kind == "":
