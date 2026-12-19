@@ -12,6 +12,11 @@ The rest is made up to cover more cases, and fields warden does not read are lef
 - `example-kit-e81f4c6d2b70` is an edit that changed the image.
 - `9c3e5a7f00d1e2b4-kit-0` belongs to another sandbox.
 
+`sbx-*-v057.json` come from sbx v0.57.0, trimmed to the fields and images that matter: a sandbox
+created with only the `claude` workload. sbx v0.57.0 does not assemble such a sandbox: its
+`sandbox-kit-assembled:<id>` image has the workload's digest and there are no `<id>-kit-N` images.
+`fc0ab082b32b38a5` is another sandbox, with a mixin, that still has `-kit-N` images.
+
 To record full outputs, run:
 
 | File | Command |

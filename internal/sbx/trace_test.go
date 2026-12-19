@@ -239,3 +239,42 @@ func TestCreateArgs(t *testing.T) {
 		t.Errorf("Create without sbx: %v", err)
 	}
 }
+
+// sbx v0.57.0 does not assemble a sandbox that has only its workload kit: there are no -kit-N
+// images, and the assembled image is the workload's image.
+func TestAppliedKitsWorkloadOnly(t *testing.T) {
+	in, err := parseInspect(readTestdata(t, "sbx-inspect-v057.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts, err := parseTemplates(readTestdata(t, "sbx-template-ls-v057.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []AppliedKit{{Index: 0, Digest: Pinned(in.Kits[0])}}
+	if got, err := AppliedKits(in, ts); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v; want %+v", got, err, want)
+	}
+
+	// Without image_digest, the digest comes from template ls.
+	noDigest := in
+	noDigest.ImageDigest = ""
+	if got, err := AppliedKits(noDigest, ts); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("from template ls: got %+v, %v", got, err)
+	}
+
+	for name, mod := range map[string]func(*Inspect, *[]Template){
+		"two kits":       func(i *Inspect, _ *[]Template) { i.Kits = append(i.Kits, "/k/example-kit") },
+		"no digest":      func(i *Inspect, t *[]Template) { i.ImageDigest, *t = "", (*t)[1:] },
+		"garbage digest": func(i *Inspect, t *[]Template) { i.ImageDigest, *t = "nope", (*t)[1:] },
+		"not assembled":  func(i *Inspect, _ *[]Template) { i.Image = "docker.io/sbx/claude:latest" },
+		"no kits at all": func(i *Inspect, _ *[]Template) { i.Kits = nil },
+	} {
+		i, tt := in, append([]Template(nil), ts...)
+		i.Kits = append([]string(nil), in.Kits...)
+		mod(&i, &tt)
+		if _, err := AppliedKits(i, tt); !errors.Is(err, ErrUntraceable) {
+			t.Errorf("%s: err = %v, want ErrUntraceable", name, err)
+		}
+	}
+}

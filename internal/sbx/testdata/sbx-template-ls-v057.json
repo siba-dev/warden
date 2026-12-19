@@ -1,0 +1,30 @@
+[
+  {
+    "repository": "docker.io/library/sandbox-kit-assembled",
+    "tag": "aca1b839e149c521",
+    "digest": "sha256:95eb7138d386c4e4011c1129b2acf66254d61424c584644412e9aad05dd79c64",
+    "flavor": "claude"
+  },
+  {
+    "repository": "docker.io/library/sandbox-kit-assembled",
+    "tag": "fc0ab082b32b38a5",
+    "digest": "sha256:1c15f98d51db7e6749140a9ca838c1906dfdfaac85a8b98181996c193fa12b8f",
+    "flavor": "claude"
+  },
+  {
+    "repository": "docker.io/library/sandbox-kit-assembled",
+    "tag": "fc0ab082b32b38a5-kit-0",
+    "digest": "sha256:95eb7138d386c4e4011c1129b2acf66254d61424c584644412e9aad05dd79c64",
+    "flavor": "claude"
+  },
+  {
+    "repository": "docker.io/library/sandbox-kit-assembled",
+    "tag": "fc0ab082b32b38a5-kit-1",
+    "digest": "sha256:ff30c101283d060ac296846657651019dfe62a7c8574ea64dd2a883247484b7c"
+  },
+  {
+    "repository": "docker.io/library/sbx-kit-src",
+    "tag": "example-kit-9eb78e1eae6a",
+    "digest": "sha256:bfdf2bd945a28f1cb35997fe420ed23615b00819a20158cdc661cdf0b0a6f01a"
+  }
+]
