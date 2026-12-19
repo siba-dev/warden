@@ -180,3 +180,40 @@ func TestFetchKit(t *testing.T) {
 		t.Error("Title should fall back to name")
 	}
 }
+
+func TestFetchLocalKitReadsSpec(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	spec := "schemaVersion: \"3\"\nkind: workload\nname: my-agent\ndisplayName: My agent\n" +
+		"description: >-\n  An agent with a long description\n  over two lines.\n"
+	if err := os.WriteFile(filepath.Join(dir, "spec.yaml"), []byte(spec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// noSbx would only give a note: the spec file is read without sbx.
+	r := FetchKit(ctx, noSbx{}, dir)
+	if r.Err != nil || r.Note != "" || r.Source != KitLocal || r.Info.Kind != "workload" ||
+		r.Info.Title() != "My agent" || r.Info.Description != "An agent with a long description over two lines." {
+		t.Errorf("FetchKit = %+v", r)
+	}
+
+	yml := t.TempDir()
+	os.WriteFile(filepath.Join(yml, "spec.yml"), []byte("kind: agent\nname: a\n"), 0o644)
+	if r := FetchKit(ctx, noSbx{}, yml); r.Err != nil || r.Info.Kind != "workload" || r.Info.Name != "a" {
+		t.Errorf("spec.yml: %+v", r)
+	}
+
+	bad := t.TempDir()
+	os.WriteFile(filepath.Join(bad, "spec.yaml"), []byte("kind: [\n"), 0o644)
+	if r := FetchKit(ctx, noSbx{}, bad); r.Err == nil {
+		t.Error("a broken spec.yaml should be an error")
+	}
+
+	// Without a spec file, sbx is asked.
+	if r := FetchKit(ctx, noSbx{}, t.TempDir()); r.Err != nil || r.Note == "" {
+		t.Errorf("no spec file should fall back to sbx: %+v", r)
+	}
+	// Checking a kit still goes through sbx.
+	if r := CheckKit(ctx, noSbx{}, dir, "workload"); r.Verified || r.Note == "" {
+		t.Errorf("CheckKit should not trust the spec file: %+v", r)
+	}
+}

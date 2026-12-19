@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // KitSource is where a kit reference points.
@@ -86,12 +88,12 @@ func expandHome(p string) (string, error) {
 // (agent) kit "sandbox" (spec.yaml may say "agent", which sbx v0.56.0 reports as "sandbox"),
 // and v3 calls it "workload".
 type KitInfo struct {
-	SchemaVersion string `json:"schemaVersion"`
-	Kind          string `json:"kind"`
-	Name          string `json:"name"`
-	Version       string `json:"version"`
-	Description   string `json:"description"`
-	DisplayName   string `json:"displayName"` // v3; Name is used when it is empty
+	SchemaVersion string `json:"schemaVersion" yaml:"schemaVersion"`
+	Kind          string `json:"kind" yaml:"kind"`
+	Name          string `json:"name" yaml:"name"`
+	Version       string `json:"version" yaml:"version"`
+	Description   string `json:"description" yaml:"description"`
+	DisplayName   string `json:"displayName" yaml:"displayName"` // Name is used when it is empty
 }
 
 // InspectKit runs `sbx kit inspect` on a kit reference. It goes through the sbx daemon, which
@@ -152,10 +154,41 @@ type KitCheck struct {
 	Err      error     // the kit cannot be used
 }
 
-// FetchKit normalises ref and fetches it through `sbx kit inspect`, for its name, description and
-// kind. Err is set when the kit cannot be used, Note when sbx is not installed. It does not
-// compare the kind with anything; see CheckKit.
+// FetchKit normalises ref and fetches its name, description and kind. A local kit directory is
+// read from its spec.yaml (or spec.yml) directly: that needs no sbx daemon, no build and no
+// permission for local kits, and it is instant. Anything else (a ZIP file, a directory without
+// a spec file, a git or registry kit) goes through `sbx kit inspect`. Err is set when the kit
+// cannot be read, Note when sbx is not installed. It does not compare the kind with anything,
+// and it does not verify the kit; see CheckKit.
 func FetchKit(ctx context.Context, c Client, ref string) KitCheck {
+	if id, src, err := NormalizeKit(ref); err == nil && src == KitLocal {
+		if info, ok, err := readSpec(id); ok || err != nil {
+			return KitCheck{ID: id, Source: src, Info: info, Err: err}
+		}
+	}
+	return inspectKit(ctx, c, ref)
+}
+
+// readSpec reads the spec file of kit directory dir. ok is false when dir is not a directory
+// or has no spec file.
+func readSpec(dir string) (KitInfo, bool, error) {
+	for _, f := range []string{"spec.yaml", "spec.yml"} {
+		b, err := os.ReadFile(filepath.Join(dir, f))
+		if err != nil {
+			continue
+		}
+		var k KitInfo
+		if err := yaml.Unmarshal(b, &k); err != nil {
+			return k, true, fmt.Errorf("%s: %w", f, err)
+		}
+		k.Kind = normKind(k.Kind)
+		return k, true, nil
+	}
+	return KitInfo{}, false, nil
+}
+
+// inspectKit normalises ref and loads it through `sbx kit inspect`.
+func inspectKit(ctx context.Context, c Client, ref string) KitCheck {
 	id, src, err := NormalizeKit(ref)
 	r := KitCheck{ID: id, Source: src, Err: err}
 	if err != nil {
@@ -180,7 +213,7 @@ func FetchKit(ctx context.Context, c Client, ref string) KitCheck {
 // fetches the kit, which needs the network and, for a private one, a login.
 // A missing sbx leaves the kit unverified rather than rejected.
 func CheckKit(ctx context.Context, c Client, ref, want string) KitCheck {
-	r := FetchKit(ctx, c, ref)
+	r := inspectKit(ctx, c, ref)
 	switch {
 	case r.Err != nil, r.Note != "":
 	case r.Info.Kind == "":
