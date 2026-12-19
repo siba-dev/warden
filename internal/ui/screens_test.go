@@ -397,3 +397,26 @@ func TestKitsAndProfilesLinkBothWays(t *testing.T) {
 		t.Errorf("kit = %+v", store.Kits)
 	}
 }
+
+func TestLongDescriptionWraps(t *testing.T) {
+	desc := "A very long description of this kit that goes on and on, with uv, ruff, pytest, mypy and " +
+		"a lot of other tooling that people want to use in their sandbox every day"
+	store := &config.Store{
+		Kits:     []config.Kit{{ID: "sbx/claude", Kind: config.KindWorkload, Name: "Claude", Description: desc}},
+		Profiles: []config.Profile{{Name: "P", Description: desc, Workload: "sbx/claude"}},
+	}
+	n, _ := New(store, sbx.Fake{}).Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m := n.(Model)
+	ends := func(out string) bool { return strings.Contains(out, "sandbox every day") }
+
+	m = press(t, m, "k")
+	if !ends(rendered(m)) {
+		t.Errorf("the kit details should wrap the description:\n%s", rendered(m))
+	}
+	if m = press(t, m, "e"); !ends(rendered(m)) { // focus is on the name; the description wraps
+		t.Errorf("the edit form should wrap an unfocused description:\n%s", rendered(m))
+	}
+	if m = press(t, m, "esc", "p"); !ends(rendered(m)) {
+		t.Errorf("the profile details should wrap the description:\n%s", rendered(m))
+	}
+}

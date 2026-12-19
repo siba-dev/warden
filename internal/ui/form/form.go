@@ -140,18 +140,35 @@ func (m Model) Line(t theme.Theme, label string, focused bool, value string) str
 	return mark + lbl + value
 }
 
-// View renders one line per text field, w cells wide.
+// View renders the text fields, w cells wide. The focused field is one line that scrolls as
+// you type; any other field whose value is too long wraps onto more lines, so it can be read.
 func (m Model) View(t theme.Theme, w int) []string {
-	out := make([]string, len(m.inputs))
+	vw := max(w-m.LabelWidth()-1, 4)
+	var out []string
 	for i, in := range m.inputs {
-		var v string
-		if m.locked[i] {
-			v = t.Dim(in.Value())
-		} else {
-			in.SetWidth(max(w-m.LabelWidth()-1, 4))
-			v = in.View()
+		focused := i == m.focus
+		if focused && !m.locked[i] {
+			in.SetWidth(vw)
+			out = append(out, m.Line(t, m.labels[i], true, in.View()))
+			continue
 		}
-		out[i] = m.Line(t, m.labels[i], i == m.focus, v)
+		style := t.Ink
+		if m.locked[i] {
+			style = t.Muted
+		}
+		v := lipgloss.NewStyle().Foreground(style)
+		if in.Value() == "" {
+			in.SetWidth(vw)
+			out = append(out, m.Line(t, m.labels[i], focused, in.View())) // the placeholder
+			continue
+		}
+		for j, l := range strings.Split(lipgloss.Wrap(in.Value(), vw, " /,"), "\n") {
+			if j == 0 {
+				out = append(out, m.Line(t, m.labels[i], focused, v.Render(l)))
+			} else {
+				out = append(out, strings.Repeat(" ", m.LabelWidth())+v.Render(strings.TrimLeft(l, " ")))
+			}
+		}
 	}
 	return out
 }

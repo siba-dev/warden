@@ -270,7 +270,7 @@ func (m Model) View(w, avail int) (body string, keys, right [][2]string, status 
 	for i, p := range m.store.Profiles {
 		names[i] = p.Name
 	}
-	body = t.Panes("Profiles", names, m.cursor, "Details", m.details(), w, avail-2)
+	body = t.Panes("Profiles", names, m.cursor, "Details", m.details(theme.DetailsWidth(w)), w, avail-2)
 	return body, [][2]string{{"↑↓", "move"}, {"a", "add"}, {"e", "edit"}, {"d", "remove"}, {"esc", "back"}}, [][2]string{{"k", "kits"}}, m.status
 }
 
@@ -289,12 +289,12 @@ func (m Model) emptyView(w, avail int) (string, [][2]string, [][2]string, string
 	return body, keys, [][2]string{{"k", "kits"}}, m.status
 }
 
-func (m Model) details() []string {
+func (m Model) details(w int) []string {
 	t := m.th
 	p := m.store.Profiles[m.cursor]
 	out := []string{" " + t.Bold(p.Name)}
 	if p.Description != "" {
-		out = append(out, " "+t.Dim(p.Description))
+		out = append(out, theme.Wrap(t.Dim(p.Description), w)...)
 	}
 	out = append(out, "", " "+t.Bold("Workload"))
 	switch k, ok := m.store.Kit(p.Workload); {

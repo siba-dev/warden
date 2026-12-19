@@ -425,7 +425,7 @@ func (m Model) details(w int) []string {
 	k := m.store.Kits[m.cursor]
 	out := []string{" " + t.Bold(k.Name), " " + t.Dim(config.Tilde(k.ID))}
 	if k.Description != "" {
-		out = append(out, " "+k.Description)
+		out = append(out, theme.Wrap(k.Description, w)...)
 	}
 	out = append(out, "", " "+t.Bold("Type"))
 	if validKind(k.Kind) {
