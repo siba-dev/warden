@@ -100,6 +100,11 @@ type Model struct {
 	syncs         map[string]*syncState                           // the last sync check per project directory
 	syncAfterLoad bool                                            // check the selected project's sandbox when the next sbx ls arrives
 	exec          func(tea.ExecCommand, tea.ExecCallback) tea.Cmd // hands the terminal over; nil is tea.Exec (tests replace it)
+	log           *jobLog                                         // sbx's output during the running or last job; nil before the first
+	logTitle      string                                          // what that job does, such as "updating web-dev-app"
+	logResult     string                                          // how it ended, styled; "" while it runs
+	logOpen       bool                                            // the log is shown full size
+	logBack       int                                             // rows the log is scrolled back from its end
 	w, h          int
 }
 
@@ -180,6 +185,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case pollMsg:
 		cmd := m.refresh()
 		return m, tea.Batch(cmd, poll())
+	case logMsg:
+		return m.logged(msg)
 	case disarmMsg:
 		if int(msg) == m.quitArm { // ignore timers from an earlier arming
 			m.quitArm = 0
@@ -239,6 +246,8 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case m.chooser != nil:
 		return m.chooserKey(msg)
+	case m.logOpen:
+		return m.logKey(msg)
 	case m.ask != nil:
 		return m.askKey(msg)
 	case m.confirm:
@@ -288,6 +297,8 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.askDelete()
 	case "s":
 		m.openChooser()
+	case "l":
+		m.openLog()
 	case "esc":
 		if m.job != nil {
 			m.job.cancel()
@@ -304,9 +315,12 @@ func (m Model) key(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func short(p string) string { return config.Tilde(p) }
 
+// size is the width and the body height screens draw with.
+func (m Model) size() (w, avail int) { return max(m.w, 60), max(m.h-chrome, 8) }
+
 func (m Model) View() tea.View {
 	t := m.th
-	w, avail := max(m.w, 60), max(m.h-chrome, 8)
+	w, avail := m.size()
 	var body string
 	var keys, right [][2]string // right: kept flush with the right edge
 	status := m.status
@@ -319,6 +333,9 @@ func (m Model) View() tea.View {
 	case m.chooser != nil:
 		body = m.chooserView(w, avail)
 		keys = [][2]string{{"↑↓", "move"}, {"enter", "choose"}, {"esc", "cancel"}}
+	case m.logOpen:
+		body = m.logView(w, avail)
+		keys = [][2]string{{"↑↓", "scroll"}, {"g/G", "start/end"}, {"esc", "back"}}
 	case m.ask != nil:
 		body = m.askView(w, avail)
 		keys = [][2]string{{"←→", "choose"}, {"enter", "confirm"}, {"y/n", "yes/cancel"}}
@@ -340,12 +357,15 @@ func (m Model) View() tea.View {
 		body = m.projectPanes(w, avail-2)
 		// r (refresh) works but is not shown: the list refreshes on its own every few seconds.
 		keys = append([][2]string{{"↑↓", "move"}, {"a", "add"}, {"d", "remove"}, {"s", "profile"}}, m.sandboxKeys()...)
+		if m.log != nil {
+			keys = append(keys, [2]string{"l", "sbx log"})
+		}
 		right = switches
 		if m.job != nil {
-			keys = [][2]string{{"↑↓", "move"}, {"esc", "stop " + m.job.verb}, {"s", "profile"}}
+			keys = [][2]string{{"↑↓", "move"}, {"l", "sbx log"}, {"esc", "stop " + m.job.verb}, {"s", "profile"}}
 			right = nil
 			if status == "" {
-				status = t.Warn("◐ " + m.job.verb + " " + m.job.name + "… this can take a few minutes")
+				status = t.Warn("◐ " + m.job.verb + " " + m.job.name + "… this can take a few minutes; l shows sbx's output")
 			}
 		}
 	}

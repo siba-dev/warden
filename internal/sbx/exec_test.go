@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -30,6 +31,11 @@ func fakeSbx(mode string, args []string) int {
 		if mode == "exit3" {
 			return 3
 		}
+		return 0
+	}
+	if len(args) > 1 && args[1] == "create" { // progress on stderr redrawn with \r, a result on stdout
+		fmt.Fprint(os.Stderr, "pulling 10%\rpulling 100%\n")
+		fmt.Println("created " + args[3])
 		return 0
 	}
 	offline := strings.Contains(strings.Join(args, " "), "--offline")
@@ -110,5 +116,59 @@ func TestRunWithoutSbx(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if err := (Exec{}).Run(context.Background(), RunSpec{Name: "x"}, nil, nil, nil); !errors.Is(err, ErrNotInstalled) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// syncBuf is a bytes.Buffer two streams can write to at once.
+type syncBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func TestLogGetsTheOutputOfCreateButNotJSON(t *testing.T) {
+	useFakeSbx(t, "ok")
+	var log syncBuf
+	ctx := WithLog(context.Background(), &log)
+	if err := (Exec{}).Create(ctx, CreateSpec{Name: "dev-app", Workload: "sbx/claude", Project: "/my app"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (Exec{}).KitImage(ctx, "./example-kit"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (Exec{}).InspectKit(ctx, "./example-kit"); err != nil { // a query: not logged
+		t.Fatal(err)
+	}
+	// stdout and stderr are separate pipes, so their lines can come in either order.
+	got := strings.ReplaceAll(log.String(), "\r\n", "\n")
+	for _, want := range []string{
+		"$ sbx create --name dev-app sbx/claude \"/my app\"\n",
+		"pulling 10%\rpulling 100%\n",
+		"created dev-app\n",
+	} {
+		if !strings.HasPrefix(got, want) && !strings.Contains(got, "\n"+want) {
+			t.Errorf("log lacks %q:\n%q", want, got)
+		}
+	}
+	if !strings.HasSuffix(got, "\n$ sbx kit inspect ./example-kit --json\n") { // its JSON on stdout is left out
+		t.Errorf("log should end with the kit inspect, without its JSON:\n%q", got)
+	}
+}
+
+func TestNoLogWithoutWithLog(t *testing.T) {
+	useFakeSbx(t, "ok")
+	if err := (Exec{}).Create(WithLog(context.Background(), nil), CreateSpec{Name: "x"}); err != nil {
+		t.Fatal(err)
 	}
 }

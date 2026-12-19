@@ -138,20 +138,25 @@ func specFor(name, d string, p config.Profile) sbx.CreateSpec {
 	return sbx.CreateSpec{Name: name, Workload: p.Workload, Project: d, Mixins: append([]string(nil), p.Mixins...)}
 }
 
-// startJob runs work in the background as the one job, cancellable with esc.
+// startJob runs work in the background as the one job, cancellable with esc. What sbx prints
+// meanwhile goes to a new log (l shows it).
 func (m *Model) startJob(verb, name string, work func(context.Context) error) tea.Cmd {
 	m.seq++
 	ctx, cancel := context.WithCancel(context.Background())
 	m.job = &job{seq: m.seq, verb: verb, name: name, cancel: cancel}
+	l := newJobLog()
+	m.log, m.logTitle, m.logResult, m.logBack = l, verb+" "+name, "", 0
+	ctx = sbx.WithLog(ctx, l)
 	seq := m.seq
-	return func() tea.Msg {
+	return tea.Batch(func() tea.Msg {
 		defer cancel()
 		err := work(ctx)
+		close(l.done)
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
 		return doneMsg{seq, verb, name, err}
-	}
+	}, waitLog(l))
 }
 
 // createSandbox checks every kit with `sbx kit inspect` first, so a broken kit stops it before
@@ -184,10 +189,13 @@ func (m Model) done(msg doneMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case errors.Is(msg.err, context.Canceled):
 		m.status = m.th.Warn("◐ stopped " + msg.verb + " " + msg.name + "; check sbx ls for what is left")
+		m.logResult = m.th.Warn("◐ stopped")
 	case msg.err != nil:
-		m.status = m.th.Err("✕ " + msg.name + ": " + msg.err.Error())
+		m.status = m.th.Err("✕ "+msg.name+": "+msg.err.Error()) + m.th.Dim(" · l shows sbx's output")
+		m.logResult = m.th.Err("✕ failed")
 	default:
 		m.status = m.th.OK("✓ " + pastTense[msg.verb] + " " + msg.name)
+		m.logResult = m.th.OK("✓ " + pastTense[msg.verb])
 	}
 	m.syncAfterLoad = true
 	cmd := m.refresh()

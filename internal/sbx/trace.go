@@ -79,7 +79,7 @@ func (Exec) Templates(ctx context.Context) ([]Template, error) {
 // KitImage runs `sbx kit inspect` online: offline, sbx does not report sandbox.image. It needs
 // the sbx daemon, and for a local kit it may build the kit's image.
 func (Exec) KitImage(ctx context.Context, ref string) (KitImage, error) {
-	out, err := run(ctx, cleanKitErr, "kit", "inspect", ref, "--json")
+	out, err := runLogged(ctx, cleanKitErr, "kit", "inspect", ref, "--json")
 	if err != nil {
 		return KitImage{}, err
 	}

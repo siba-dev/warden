@@ -160,6 +160,9 @@ type Options struct {
 	Update func(name string, st kitsync.Status, running bool) bool
 	// Recreate updates an existing sandbox without checking or asking (the caller asked already).
 	Recreate bool
+	// Log, when set, gets sbx's output while it checks (and may build) the kits and removes
+	// the old sandbox before creating one (see sbx.WithLog). `sbx run` writes to the terminal itself.
+	Log io.Writer
 }
 
 // Prepare asks sbx whether the plan's sandbox exists. It refuses when a sandbox of that name
@@ -171,6 +174,10 @@ func Prepare(ctx context.Context, c sbx.Client, p *Plan, o Options) error {
 	say := o.Say
 	if say == nil {
 		say = func(string) {}
+	}
+	quiet := sbx.WithLog(ctx, nil) // the status check's kit inspects are not shown
+	if o.Log != nil {
+		ctx = sbx.WithLog(ctx, o.Log)
 	}
 	list, err := c.List(ctx)
 	if err != nil {
@@ -195,7 +202,7 @@ func Prepare(ctx context.Context, c sbx.Client, p *Plan, o Options) error {
 		recreate = o.Recreate
 		if !recreate && o.Update != nil {
 			say("Checking whether " + cur.Name + " matches profile " + p.Profile.Name + "…")
-			switch st := kitsync.Gather(ctx, c, cur.Name, p.Profile); st.State {
+			switch st := kitsync.Gather(quiet, c, cur.Name, p.Profile); st.State {
 			case kitsync.OutOfDate:
 				recreate = o.Update(cur.Name, st, cur.Status == "running")
 			case kitsync.Unknown:

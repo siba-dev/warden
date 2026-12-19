@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 )
@@ -43,7 +44,7 @@ type Client interface {
 // Remove runs `sbx rm --force NAME`. --force skips sbx's own prompt (warden asks first) and
 // stops a running sandbox before removing it. It cannot be undone.
 func (Exec) Remove(ctx context.Context, name string) error {
-	_, err := run(ctx, cleanErr, "rm", "--force", name)
+	_, err := runLogged(ctx, cleanErr, "rm", "--force", name)
 	return err
 }
 
@@ -67,7 +68,7 @@ func (c CreateSpec) Args() []string {
 // Create runs `sbx create` without a shell. It can take minutes (sbx may pull and build), so
 // the caller decides when to give up by cancelling ctx.
 func (Exec) Create(ctx context.Context, spec CreateSpec) error {
-	_, err := run(ctx, cleanErr, spec.Args()...)
+	_, err := runLogged(ctx, cleanErr, spec.Args()...)
 	return err
 }
 
@@ -88,6 +89,15 @@ func (Exec) List(ctx context.Context) ([]Sandbox, error) {
 // run runs `sbx --no-input ARGS...` without a shell and returns its stdout. --no-input: never
 // prompt, so a missing login fails fast instead of hanging the UI. clean turns stderr into the error.
 func run(ctx context.Context, clean func(string, error) string, args ...string) ([]byte, error) {
+	return runTo(ctx, nil, clean, args...)
+}
+
+// runLogged is run that also copies the command's output to the context's log (WithLog).
+func runLogged(ctx context.Context, clean func(string, error) string, args ...string) ([]byte, error) {
+	return runTo(ctx, LogOf(ctx), clean, args...)
+}
+
+func runTo(ctx context.Context, log io.Writer, clean func(string, error) string, args ...string) ([]byte, error) {
 	path, err := exec.LookPath("sbx")
 	if err != nil {
 		return nil, ErrNotInstalled
@@ -95,6 +105,13 @@ func run(ctx context.Context, clean func(string, error) string, args ...string) 
 	cmd := exec.CommandContext(ctx, path, append([]string{"--no-input"}, args...)...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
+	if log != nil {
+		_, _ = io.WriteString(log, commandLine(args))
+		cmd.Stderr = io.MultiWriter(&errb, log)
+		if !slices.Contains(args, "--json") {
+			cmd.Stdout = io.MultiWriter(&out, log)
+		}
+	}
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("sbx %s: %w", args[0], ctx.Err())
@@ -139,7 +156,8 @@ func cleanErr(stderr string, fallback error) string {
 // `sbx inspect`, KitImages a kit reference to its online `kit inspect`, and TemplateList is
 // `sbx template ls`. A name or reference that is not in a map is an error. Create appends to
 // *Created when it is set and returns CreateErr; Remove does the same with Removed and
-// RemoveErr, and Run with Ran and RunErr.
+// RemoveErr, and Run with Ran and RunErr. Create and Remove write their command line and
+// Output to the context's log (WithLog), as Exec does.
 type Fake struct {
 	Sandboxes    []Sandbox
 	Err          error
@@ -153,6 +171,13 @@ type Fake struct {
 	RemoveErr    error
 	Ran          *[]RunSpec
 	RunErr       error
+	Output       string
+}
+
+func (f Fake) log(ctx context.Context, args ...string) {
+	if w := LogOf(ctx); w != nil {
+		_, _ = io.WriteString(w, commandLine(args)+f.Output)
+	}
 }
 
 func (f Fake) Run(_ context.Context, spec RunSpec, _ io.Reader, _, _ io.Writer) error {
@@ -162,14 +187,16 @@ func (f Fake) Run(_ context.Context, spec RunSpec, _ io.Reader, _, _ io.Writer) 
 	return f.RunErr
 }
 
-func (f Fake) Remove(_ context.Context, name string) error {
+func (f Fake) Remove(ctx context.Context, name string) error {
+	f.log(ctx, "rm", "--force", name)
 	if f.Removed != nil {
 		*f.Removed = append(*f.Removed, name)
 	}
 	return f.RemoveErr
 }
 
-func (f Fake) Create(_ context.Context, spec CreateSpec) error {
+func (f Fake) Create(ctx context.Context, spec CreateSpec) error {
+	f.log(ctx, spec.Args()...)
 	if f.Created != nil {
 		*f.Created = append(*f.Created, spec)
 	}

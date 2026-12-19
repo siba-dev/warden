@@ -294,3 +294,18 @@ func TestReadLine(t *testing.T) {
 		t.Errorf("ReadLine took %q too far", rest)
 	}
 }
+
+func TestStartShowsSbxOutputWhenRecreating(t *testing.T) {
+	w := newWorld(t)
+	p, _ := Resolve(w.store, w.app, "")
+	var removed []string
+	c := existing(w, true, nil, &removed)
+	c.Output = "removed\n"
+	var log strings.Builder
+	if err := Start(context.Background(), c, p, Options{Recreate: true, Log: &log}, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := log.String(); got != "$ sbx rm --force web-dev-app\nremoved\n" {
+		t.Errorf("log = %q", got)
+	}
+}

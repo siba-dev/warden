@@ -3,6 +3,7 @@ package launch
 import (
 	"io"
 	"strings"
+	"sync"
 
 	"charm.land/lipgloss/v2"
 
@@ -33,8 +34,23 @@ func (c Console) Header(p Plan) {
 // Say prints one progress line.
 func (c Console) Say(s string) { c.println(" " + c.T.Dim(s)) }
 
-// Options are launch options that report through this console and ask it about updates.
-func (c Console) Options() Options { return Options{Say: c.Say, Update: c.AskUpdate} }
+// Options are launch options that report through this console, ask it about updates and
+// show sbx's output while it removes a sandbox or builds a kit.
+func (c Console) Options() Options {
+	return Options{Say: c.Say, Update: c.AskUpdate, Log: &lockedWriter{w: c.Out}}
+}
+
+// lockedWriter lets sbx's stdout and stderr write to one writer at once.
+type lockedWriter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
+}
 
 // AskUpdate lists what changed in an out-of-date sandbox and asks whether to update
 // (recreate) it before attaching. Without a terminal to ask on, it attaches as it is.
