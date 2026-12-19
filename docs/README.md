@@ -16,6 +16,7 @@ The top-level [README](../README.md) is for people who use warden. Everything fo
 - [0001: Go and Bubble Tea](decisions/0001-go-and-bubble-tea.md)
 - [0002: Sandbox sync without a state file](decisions/0002-sandbox-sync-without-state.md)
 - [0003: Warden launches sandboxes](decisions/0003-warden-launches-sandboxes.md)
+- [0004: Warden talks to sbx only through its command line](decisions/0004-sbx-cli-only.md)
 
 ## Design docs
 

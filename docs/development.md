@@ -29,6 +29,32 @@ Built on Bubble Tea v2, Bubbles v2 and Lip Gloss v2 (`charm.land/.../v2`). Use t
 | `internal/ui/form/` | Labelled text fields with tab focus, used by the kit and profile forms |
 | `docs/` | Developer docs: this file, decision records, design docs and the roadmap (see [docs/README.md](README.md)) |
 
+## How warden talks to sbx
+
+Warden is a layer over the `sbx` command line and nothing else ([0004](decisions/0004-sbx-cli-only.md)). It runs the `sbx` binary found on `PATH`, without a shell, and reads only what sbx prints: JSON on stdout for data, and stderr for error messages. It never reads a kit's files (such as `spec.yaml`), sbx's own state or config, or Docker directly. All calls live in `internal/sbx`; the `Client` interface there is the full list, and `sbx.Fake` stands in for it in tests.
+
+| Command | What warden reads | Used for | Where |
+|---|---|---|---|
+| `sbx --no-input ls --json` | Each sandbox's name, status, agent and workspaces | The sandbox list per project; also polled every 5 seconds | `Exec.List` |
+| `sbx --no-input kit inspect REF --format json` | The kit's spec as JSON: `kind`, `name`, `displayName`, `description`, `version` | Checking a kit when it is added and when the kit screen opens (does it load, is it the chosen type); fetching name, description and type into the kit form; checking every kit of a profile before a sandbox is created | `Exec.InspectKit`, `CheckKit`, `FetchKit` |
+| `sbx --no-input kit inspect REF --json` | `sandbox.image` (and the digest it is pinned to) | Sync status: what each kit of the profile builds to now | `Exec.KitImage` |
+| `sbx --no-input inspect NAME --json` | `image`, `kits`, `workspaces` | Sync status: what the sandbox was built from | `Exec.Inspect` |
+| `sbx --no-input template ls --json` | Each image's repository, tag and digest | Sync status: tracing the sandbox's image to the kit images it was built from | `Exec.Templates` |
+| `sbx --no-input create --name NAME WORKLOAD DIR --kit MIXIN ...` | Exit status; stderr on failure | Recreating a sandbox when it is updated (`u`) | `Exec.Create` |
+| `sbx --no-input rm --force NAME` | Exit status; stderr on failure | Deleting a sandbox (`x`), and the first half of an update | `Exec.Remove` |
+| `sbx run --name NAME [WORKLOAD DIR --kit MIXIN ...] [-- ARGS]` | Nothing: the terminal is handed over until the agent exits; its exit status becomes warden's | Launching (`enter`, `warden run`): attaching to the sandbox, or creating it first | `Exec.Run` |
+
+Rules for these calls:
+
+- **`--no-input` everywhere except `sbx run`.** sbx then fails at once instead of prompting (for example when not signed in), so the TUI never hangs on a hidden prompt. `sbx run` is interactive, so it runs without it.
+- **JSON, not text.** Data comes only from `--json` / `--format json` output. Text output and log lines are never parsed for data. Stderr is used only to turn a failure into a short message (`cleanErr`, `cleanKitErr`: the `error:` prefix and sbx's `try: ...` hints are dropped).
+- **Logged output.** `create`, `rm` and the `kit inspect --json` of the sync check copy their output to the log the TUI shows with `l` while an update or delete runs (`runLogged`). `--json` stdout is not copied, since it is data, not progress.
+- **Slow calls run in the background.** `kit inspect` goes through the sbx daemon: sbx fetches a git or registry kit and builds a local v3 kit before it answers, so it can take seconds (or fail when the daemon is not running, or sbx's policy does not allow local kits). Warden runs it in a Bubble Tea command, with a timeout, and never on the 5-second poll.
+- **Missing sbx is not an error.** Without `sbx` on `PATH` every call returns `ErrNotInstalled`; the TUI says so and keeps working, and a kit is then added as "not verified".
+- **What warden does itself** is limited to its own config file and to paths the user gives it: it resolves a local kit path to an absolute one and checks that it exists, before handing it to sbx.
+
+One place depends on sbx internals rather than documented output: the sync status follows sbx's internal image names (`sbx-kit-src`, `sandbox-kit-assembled:<id>-kit-N`) from `sbx inspect` through `sbx template ls` to the kit images (`internal/sbx/trace.go`, [design/sandbox-sync.md](design/sandbox-sync.md)). Checked on sbx v0.55.0 and v0.56.0. When the shape does not match, the status is "unknown", never "out of date".
+
 ## Design
 
 The look is "rich and layered" in a warm earthy palette: titled rounded frames, a tinted selected row, key chips and a gradient title chip and mark. It needs true colour for the gradient; it uses only standard Unicode glyphs (no Nerd Fonts).
