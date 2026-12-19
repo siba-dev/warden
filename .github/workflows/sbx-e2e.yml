@@ -2,9 +2,9 @@ name: sbx end-to-end
 
 # Runs warden's sbx client against the real sbx on Linux (TestRealSbx in internal/kitsync):
 # kit inspect, create, ls, the sync check before and after a kit edit, update and rm.
-# Pull requests and pushes test the pinned SBX_VERSION, so a new sbx release cannot turn an
-# unrelated PR red. The weekly run (and a manual run, by default) tests the newest sbx, to
-# catch a release that breaks warden; then bump SBX_VERSION.
+# Every run tests each supported version in .github/sbx-versions, side by side. The weekly
+# run also tests the newest sbx and fails while it is not in that list, so a new release gets
+# checked and added (or warden fixed). A manual run can test one version instead.
 on:
   push:
     branches: [main]
@@ -14,24 +14,48 @@ on:
   workflow_dispatch:
     inputs:
       sbx-version:
-        description: sbx version to test (such as 0.57.0), or "latest"
-        default: latest
+        description: One sbx version to test (such as 0.57.0, or latest); empty tests the supported ones and the newest
+        default: ""
 
 permissions:
   contents: read
-
-env:
-  SBX_VERSION: "0.57.0" # the sbx version warden is tested against on PRs
 
 concurrency:
   group: sbx-e2e-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  versions:
+    name: sbx versions
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        env:
+          ONE: ${{ inputs.sbx-version }}
+          LATEST: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          if [ -n "$ONE" ]; then
+            list="$(jq -cn --arg v "$ONE" '[$v]')"
+          else
+            list="$(grep -v '^\s*#' .github/sbx-versions | grep -v '^\s*$' | jq -Rnc '[inputs | gsub("\\s"; "")]')"
+            if [ "$LATEST" = true ]; then
+              list="$(jq -c '. + ["latest"]' <<<"$list")"
+            fi
+          fi
+          echo "list=$list" | tee -a "$GITHUB_OUTPUT"
+
   e2e:
-    name: Real sbx (Linux)
+    name: Real sbx ${{ matrix.sbx }} (Linux)
+    needs: versions
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        sbx: ${{ fromJSON(needs.versions.outputs.list) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -45,9 +69,10 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
 
-      - name: Install sbx
+      - name: Install sbx ${{ matrix.sbx }}
+        id: install
         env:
-          WANT: ${{ github.event_name == 'schedule' && 'latest' || inputs.sbx-version || env.SBX_VERSION }}
+          WANT: ${{ matrix.sbx }}
         run: |
           curl -fsSL https://get.docker.com | sudo REPO_ONLY=1 sh
           if [ "$WANT" = latest ]; then
@@ -62,6 +87,7 @@ jobs:
             sudo apt-get install -y "docker-sbx=$pkg"
           fi
           sbx version || sbx --version
+          echo "version=$(dpkg-query -W -f='${Version}' docker-sbx | cut -d- -f1)" | tee -a "$GITHUB_OUTPUT"
 
       # sbx needs a Docker sign-in for everything warden runs. Without the secrets (not set
       # yet, or a PR from a fork) the test is skipped with a warning instead of failing.
@@ -91,3 +117,14 @@ jobs:
           for name in $(sbx ls --json 2>/dev/null | jq -r '.[].name' | grep '^warden-e2e-' || true); do
             sbx rm --force "$name" || true
           done
+
+      # Last, so a new release is tested even while it is not supported yet.
+      - name: Newest sbx is in the supported list
+        if: matrix.sbx == 'latest'
+        env:
+          VERSION: ${{ steps.install.outputs.version }}
+        run: |
+          if ! grep -qx "$VERSION" <(grep -v '^\s*#' .github/sbx-versions | tr -d ' \t'); then
+            echo "::error::sbx $VERSION is out and not in .github/sbx-versions. If the test above passed, add it there."
+            exit 1
+          fi
