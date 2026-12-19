@@ -42,24 +42,29 @@ jobs:
           sudo apt-get install -y docker-sbx
           sbx version || sbx --version
 
+      # sbx needs a Docker sign-in for everything warden runs. Without the secrets (not set
+      # yet, or a PR from a fork) the test is skipped with a warning instead of failing.
       - name: Sign in to Docker
+        id: login
         env:
           DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
           DOCKER_PAT: ${{ secrets.DOCKER_PAT }}
         run: |
           if [ -z "$DOCKER_PAT" ] || [ -z "$DOCKER_USERNAME" ]; then
-            echo "::warning::DOCKER_USERNAME or DOCKER_PAT is not set; running without signing in"
+            echo "::warning::DOCKER_USERNAME or DOCKER_PAT is not set, so the real-sbx test is skipped"
             exit 0
           fi
           echo "$DOCKER_PAT" | sbx login --username "$DOCKER_USERNAME" --password-stdin
+          echo "signed_in=true" >> "$GITHUB_OUTPUT"
 
       - name: Test against the real sbx
+        if: steps.login.outputs.signed_in == 'true'
         env:
           WARDEN_SBX_E2E: "1"
         run: go test -run TestRealSbx -v -timeout 35m ./internal/kitsync
 
       - name: Leftover sandboxes
-        if: always()
+        if: always() && steps.login.outputs.signed_in == 'true'
         run: |
           sbx ls || true
           for name in $(sbx ls --json 2>/dev/null | jq -r '.[].name' | grep '^warden-e2e-' || true); do
