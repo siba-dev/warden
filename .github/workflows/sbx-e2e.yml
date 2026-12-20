@@ -106,9 +106,12 @@ jobs:
 
       # sbx takes remote kits only from Docker Hub by default; the test also uses a git kit
       # from github.com/docker/sandbox-kit-spec.
-      - name: Allow git kits from github.com/docker/
+      # A fresh sbx creates nothing until a network policy is chosen (sbx asks on first use).
+      - name: Allow git kits from github.com/docker/, set the network policy
         if: steps.login.outputs.signed_in == 'true'
-        run: sbx settings set kit.allowedSources '["docker.io/","github.com/docker/"]'
+        run: |
+          sbx settings set kit.allowedSources '["docker.io/","github.com/docker/"]'
+          sbx policy init balanced
 
       - name: Test against the real sbx
         if: steps.login.outputs.signed_in == 'true'
