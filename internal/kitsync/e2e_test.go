@@ -258,7 +258,8 @@ func writeKit(t *testing.T, dir, title, text string) {
 	}
 }
 
-// writeZipKit writes a kit as a ZIP archive in dir and returns its path.
+// writeZipKit writes a kit as a ZIP archive in dir and returns its path. sbx looks for spec.yaml
+// in a ZIP (v0.55.2 says "spec.yaml (or spec.yml) is required"), not for <stem>.yaml as in a directory.
 func writeZipKit(t *testing.T, dir, stem, title, text string) string {
 	t.Helper()
 	path := filepath.Join(dir, stem+".zip")
@@ -267,7 +268,7 @@ func writeZipKit(t *testing.T, dir, stem, title, text string) string {
 		t.Fatal(err)
 	}
 	zw := zip.NewWriter(f)
-	w, err := zw.Create(stem + ".yaml")
+	w, err := zw.Create("spec.yaml")
 	if err == nil {
 		_, err = w.Write([]byte(kitYAML(title, stem, text)))
 	}
