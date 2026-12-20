@@ -1,5 +1,6 @@
 # The sbx versions warden supports. CI tests every one of them against the real sbx on Linux
 # (.github/workflows/sbx-e2e.yml). One version per line; lines starting with # are ignored.
+# Keep the window short: drop an old version rather than add version-specific workarounds.
 0.55.2
 0.56.0
 0.57.0
