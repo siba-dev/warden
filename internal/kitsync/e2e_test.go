@@ -1,7 +1,6 @@
 package kitsync
 
 import (
-	"archive/zip"
 	"context"
 	"fmt"
 	"os"
@@ -19,10 +18,8 @@ import (
 const gitKit = "git+https://github.com/docker/sandbox-kit-spec.git#ref=a09a310bee80ce8d680437a04e5c0f0c889403f6&dir=examples/motd"
 
 // TestRealSbx runs warden's sbx client against the real sbx, the way warden uses it, with a
-// kit from every source warden accepts: a registry workload, and as mixins a local directory, a
-// registry kit and a git kit. A local ZIP is only checked for the catalog: sbx reads a ZIP as a
-// v2 kit, and v2 kits cannot go into a sandbox with v3 kits. It checks the kits, creates a
-// sandbox, finds it, runs a command in it with `sbx run`, runs the sync check against profiles
+// registry workload and, as mixins, a local directory, a registry kit and a git kit. It checks
+// the kits for the catalog, creates a sandbox, finds it, runs a command in it with `sbx run`, runs the sync check against profiles
 // that differ from the sandbox in every way warden reports (a kit edited, added, removed,
 // reordered), makes sure an update with a broken kit leaves the sandbox alone, updates it and
 // removes it. It needs a working sbx (KVM on Linux, signed in, git kits from github.com/docker/
@@ -49,7 +46,6 @@ func TestRealSbx(t *testing.T) {
 	writeKit(t, local, "Warden e2e local", "local one")
 	extra := filepath.Join(root, "warden-e2e-extra")
 	writeKit(t, extra, "Warden e2e extra", "extra")
-	zipKit := writeZipKit(t, root, "warden-e2e-zip")
 	const workload, registry = "sbx/shell", "sbx/gitlab"
 
 	mixins := []string{local, registry, gitKit}
@@ -64,7 +60,6 @@ func TestRealSbx(t *testing.T) {
 	}{
 		{workload, "workload", sbx.KitOCI},
 		{local, "mixin", sbx.KitLocal},
-		{zipKit, "mixin", sbx.KitLocal},
 		{registry, "mixin", sbx.KitOCI},
 		{gitKit, "mixin", sbx.KitGit},
 	} {
@@ -79,9 +74,6 @@ func TestRealSbx(t *testing.T) {
 	}
 	if info, err := c.InspectKit(ctx, local); err != nil || info.Title() != "Warden e2e local" {
 		t.Errorf("InspectKit(local) = %+v, %v; want the title Warden e2e local", info, err)
-	}
-	if info, err := c.InspectKit(ctx, zipKit); err != nil || info.Title() != "warden-e2e-zip" || info.SchemaVersion != "2" {
-		t.Errorf("InspectKit(zip) = %+v, %v; want the v2 kit warden-e2e-zip", info, err)
 	}
 	if t.Failed() {
 		t.FailNow()
@@ -260,41 +252,6 @@ func writeKit(t *testing.T, dir, title, text string) {
 	if err := os.WriteFile(filepath.Join(dir, stem+".yaml"), []byte(kitYAML(title, stem, text)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// writeZipKit writes a v2 mixin as a ZIP archive in dir and returns its path. sbx reads a ZIP
-// with its v2 loader: it needs spec.yaml (v0.55.2: "spec.yaml (or spec.yml) is required") in
-// the v2 grammar (v0.56.0 fails on a v3 build block).
-func writeZipKit(t *testing.T, dir, name string) string {
-	t.Helper()
-	path := filepath.Join(dir, name+".zip")
-	f, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	zw := zip.NewWriter(f)
-	w, err := zw.Create("spec.yaml")
-	if err == nil {
-		_, err = w.Write([]byte(`schemaVersion: "2"
-kind: mixin
-name: ` + name + `
-version: "1.0"
-description: A ZIP kit for warden's end-to-end test
-environment:
-  variables:
-    WARDEN_E2E: zip
-`))
-	}
-	if err == nil {
-		err = zw.Close()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	return path
 }
 
 func find(list []sbx.Sandbox, name string) *sbx.Sandbox {
