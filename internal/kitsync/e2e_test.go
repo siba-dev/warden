@@ -20,7 +20,8 @@ const gitKit = "git+https://github.com/docker/sandbox-kit-spec.git#ref=a09a310be
 
 // TestRealSbx runs warden's sbx client against the real sbx, the way warden uses it, with a
 // kit from every source warden accepts: a registry workload, and as mixins a local directory, a
-// local ZIP, a registry kit and a git kit. It checks the kits for the catalog, creates a
+// registry kit and a git kit. A local ZIP is only checked for the catalog: sbx reads a ZIP as a
+// v2 kit, and v2 kits cannot go into a sandbox with v3 kits. It checks the kits, creates a
 // sandbox, finds it, runs a command in it with `sbx run`, runs the sync check against profiles
 // that differ from the sandbox in every way warden reports (a kit edited, added, removed,
 // reordered), makes sure an update with a broken kit leaves the sandbox alone, updates it and
@@ -48,10 +49,10 @@ func TestRealSbx(t *testing.T) {
 	writeKit(t, local, "Warden e2e local", "local one")
 	extra := filepath.Join(root, "warden-e2e-extra")
 	writeKit(t, extra, "Warden e2e extra", "extra")
-	zipKit := writeZipKit(t, root, "warden-e2e-zip", "Warden e2e zip", "zip")
+	zipKit := writeZipKit(t, root, "warden-e2e-zip")
 	const workload, registry = "sbx/shell", "sbx/gitlab"
 
-	mixins := []string{local, zipKit, registry, gitKit}
+	mixins := []string{local, registry, gitKit}
 	p := config.Profile{Name: "e2e", Workload: workload, Mixins: mixins}
 	name := fmt.Sprintf("warden-e2e-%d", time.Now().Unix())
 	spec := sbx.CreateSpec{Name: name, Workload: workload, Project: project, Mixins: mixins}
@@ -78,6 +79,9 @@ func TestRealSbx(t *testing.T) {
 	}
 	if info, err := c.InspectKit(ctx, local); err != nil || info.Title() != "Warden e2e local" {
 		t.Errorf("InspectKit(local) = %+v, %v; want the title Warden e2e local", info, err)
+	}
+	if info, err := c.InspectKit(ctx, zipKit); err != nil || info.Title() != "warden-e2e-zip" || info.SchemaVersion != "2" {
+		t.Errorf("InspectKit(zip) = %+v, %v; want the v2 kit warden-e2e-zip", info, err)
 	}
 	if t.Failed() {
 		t.FailNow()
@@ -133,7 +137,7 @@ func TestRealSbx(t *testing.T) {
 	if err := c.Run(ctx, run, strings.NewReader(""), &out, &errb); err != nil {
 		t.Errorf("Run: %v\nstdout: %s\nstderr: %s", err, out.String(), errb.String())
 	}
-	for _, want := range []string{"local one", "zip", "hello world"} {
+	for _, want := range []string{"local one", "hello world"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the sandbox lacks a kit's file: no %q in\n%s\nstderr: %s", want, out.String(), errb.String())
 		}
@@ -148,9 +152,9 @@ func TestRealSbx(t *testing.T) {
 	}{
 		{"the same profile", mixins, nil},
 		{"a mixin added", append(append([]string(nil), mixins...), extra), []Change{{KitAdded, extra}}},
-		{"the registry mixin removed", []string{local, zipKit, gitKit}, []Change{{KitRemoved, ref(2)}}},
-		{"the git mixin removed", []string{local, zipKit, registry}, []Change{{KitRemoved, ref(3)}}},
-		{"mixins reordered", []string{gitKit, registry, zipKit, local}, []Change{{Kind: KitsReordered}}},
+		{"the registry mixin removed", []string{local, gitKit}, []Change{{KitRemoved, ref(1)}}},
+		{"the git mixin removed", []string{local, registry}, []Change{{KitRemoved, ref(2)}}},
+		{"mixins reordered", []string{gitKit, registry, local}, []Change{{Kind: KitsReordered}}},
 	} {
 		p := config.Profile{Name: p.Name, Workload: workload, Mixins: tc.mixins}
 		st := Gather(ctx, c, name, p)
@@ -258,11 +262,12 @@ func writeKit(t *testing.T, dir, title, text string) {
 	}
 }
 
-// writeZipKit writes a kit as a ZIP archive in dir and returns its path. sbx looks for spec.yaml
-// in a ZIP (v0.55.2 says "spec.yaml (or spec.yml) is required"), not for <stem>.yaml as in a directory.
-func writeZipKit(t *testing.T, dir, stem, title, text string) string {
+// writeZipKit writes a v2 mixin as a ZIP archive in dir and returns its path. sbx reads a ZIP
+// with its v2 loader: it needs spec.yaml (v0.55.2: "spec.yaml (or spec.yml) is required") in
+// the v2 grammar (v0.56.0 fails on a v3 build block).
+func writeZipKit(t *testing.T, dir, name string) string {
 	t.Helper()
-	path := filepath.Join(dir, stem+".zip")
+	path := filepath.Join(dir, name+".zip")
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
@@ -270,7 +275,15 @@ func writeZipKit(t *testing.T, dir, stem, title, text string) string {
 	zw := zip.NewWriter(f)
 	w, err := zw.Create("spec.yaml")
 	if err == nil {
-		_, err = w.Write([]byte(kitYAML(title, stem, text)))
+		_, err = w.Write([]byte(`schemaVersion: "2"
+kind: mixin
+name: ` + name + `
+version: "1.0"
+description: A ZIP kit for warden's end-to-end test
+environment:
+  variables:
+    WARDEN_E2E: zip
+`))
 	}
 	if err == nil {
 		err = zw.Close()
