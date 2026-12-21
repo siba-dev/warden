@@ -1,0 +1,15 @@
+{
+  "id": "5f19a892-5597-48e0-9dfe-187e54ddb62d",
+  "name": "dev-compose",
+  "agent": "claude",
+  "kits": [
+    "docker.io/sbx/claude@sha256:95eb7138d386c4e4011c1129b2acf66254d61424c584644412e9aad05dd79c64"
+  ],
+  "state": "stopped",
+  "created_version": "v0.57.0",
+  "image": "sandbox-kit-assembled:aca1b839e149c521",
+  "image_digest": "sha256:95eb7138d386c4e4011c1129b2acf66254d61424c584644412e9aad05dd79c64",
+  "workspace": "/home/me/compose",
+  "daemon_version": "v0.57.0",
+  "effective_working_dir": "/home/me/compose"
+}

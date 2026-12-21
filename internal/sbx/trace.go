@@ -13,8 +13,8 @@ import (
 
 // This file traces a sandbox back to the kits it was built from, and a kit to what it builds to
 // now, as docs/design/sandbox-sync.md describes. It relies on image names that sbx uses
-// internally (sbx-kit-src, sandbox-kit-assembled:<id>-kit-N), checked on sbx v0.55.0 and
-// v0.56.0. A chain that cannot be followed is reported as ErrUntraceable, never as a change.
+// internally (sbx-kit-src, sandbox-kit-assembled:<id>-kit-N), checked on sbx v0.55.0,
+// v0.56.0 and v0.57.0. A chain that cannot be followed is reported as ErrUntraceable, never as a change.
 
 // ErrUntraceable means sbx's output does not have the shape the trace relies on, for example
 // after an sbx upgrade renamed its internal images. Callers show the sandbox as "unknown".
@@ -25,6 +25,8 @@ type Inspect struct {
 	Name string `json:"name"`
 	// Image is the assembled image, for example sandbox-kit-assembled:137f2c08810d13b8.
 	Image string `json:"image"`
+	// ImageDigest is the assembled image's digest (sbx v0.57.0 and later; empty before).
+	ImageDigest string `json:"image_digest"`
 	// Kits are the sandbox's kits in the order of the -kit-N images. A registry kit is pinned by
 	// digest (docker.io/sbx/claude@sha256:...); a local kit is its absolute path on sbx v0.55.0
 	// and its kit name on v0.56.0.
@@ -145,8 +147,10 @@ type AppliedKit struct {
 // not follow Inspect.Kits: with sbx/claude, sbx/gitlab and a local kit listed in that order,
 // sbx v0.55.0 built the local kit as -kit-1 and sbx/gitlab as -kit-2. So match kits to these
 // images by digest, not by position.
+// A sandbox with only a workload kit has no -kit-N images on sbx v0.57.0; its one kit is then the
+// assembled image itself.
 // It returns ErrUntraceable when the image is not an assembled one, when there are no -kit-N
-// images, when they are not numbered 0..n-1, or when their count differs from Inspect.Kits.
+// images (and not exactly one kit), when they are not numbered 0..n-1, or when their count differs from Inspect.Kits.
 func AppliedKits(in Inspect, ts []Template) ([]AppliedKit, error) {
 	repo, id := splitImage(in.Image)
 	if repo != assembledRepo || id == "" {
@@ -165,7 +169,13 @@ func AppliedKits(in Inspect, ts []Template) ([]AppliedKit, error) {
 		kits = append(kits, AppliedKit{Index: n, Digest: t.Digest})
 	}
 	if len(kits) == 0 {
-		return nil, fmt.Errorf("%w: no %s-kit-N images", ErrUntraceable, in.Image)
+		// sbx v0.57.0 does not assemble a sandbox that has only its workload kit: the assembled
+		// image is the workload's image under another tag, with no -kit-N images.
+		d := assembledDigest(in, id, ts)
+		if len(in.Kits) != 1 || d == "" {
+			return nil, fmt.Errorf("%w: no %s-kit-N images", ErrUntraceable, in.Image)
+		}
+		kits = []AppliedKit{{Index: 0, Digest: d}}
 	}
 	sort.Slice(kits, func(i, j int) bool { return kits[i].Index < kits[j].Index })
 	for i := range kits {
@@ -185,6 +195,20 @@ func AppliedKits(in Inspect, ts []Template) ([]AppliedKit, error) {
 		sort.Strings(kits[i].SourceTags)
 	}
 	return kits, nil
+}
+
+// assembledDigest is the digest of the assembled image: `sbx inspect`'s image_digest, else the
+// digest `template ls` lists for its tag.
+func assembledDigest(in Inspect, id string, ts []Template) string {
+	if digestRe.MatchString(in.ImageDigest) {
+		return in.ImageDigest
+	}
+	for _, t := range ts {
+		if baseRepo(t.Repository) == assembledRepo && t.Tag == id && digestRe.MatchString(t.Digest) {
+			return t.Digest
+		}
+	}
+	return ""
 }
 
 // CurrentDigest is the digest a kit builds to now, to compare with AppliedKit: for a local kit

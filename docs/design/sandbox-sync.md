@@ -1,6 +1,6 @@
 # Design: sandboxes from profiles, kept in sync
 
-Status: proposal. The decisions behind it are in [0002](../decisions/0002-sandbox-sync-without-state.md). It relies on undocumented `sbx` behaviour, checked by hand on sbx v0.55.0 and v0.56.0 (below); re-check it after an `sbx` upgrade.
+Status: proposal. The decisions behind it are in [0002](../decisions/0002-sandbox-sync-without-state.md). It relies on undocumented `sbx` behaviour, checked by hand on sbx v0.55.0 and v0.56.0 (below) and on v0.57.0 for a sandbox with only a workload kit; re-check it after an `sbx` upgrade.
 
 ## Goal
 
@@ -45,6 +45,8 @@ Checked by hand with a minimal v3 mixin (a descriptor, a `FROM scratch` Dockerfi
 - `sbx kit inspect --offline` does **not** report `sandbox.image`. The check needs the sbx daemon, which `sbx ls` needs anyway. (Warden's kit check when adding a kit no longer uses `--offline` either: sbx v0.55.0 cannot load v3 source kits offline.)
 - `sbx kit inspect` on a registry kit shows the digest its tag resolves to now (`sbx/claude` → `sha256:cf5c…`), the same form `sbx inspect` pins in `kits`.
 - The trace from a sandbox to its kits works: `sandbox-kit-assembled:<id>-kit-1` has the digest of the kit's `sbx-kit-src` image. After editing the kit's script, `sbx kit inspect` reports a new tag and builds its image right away (`sha256:923e…`), which differs from the sandbox's `-kit-1` (`sha256:2d66…`): the out-of-date case is detected.
+
+sbx v0.57.0 does not assemble a sandbox that has only its workload kit: `sbx inspect`'s `image` is still `sandbox-kit-assembled:<id>`, but that image has the workload's digest (`inspect` also reports it as `image_digest`) and there are no `<id>-kit-N` images. Warden then takes the assembled image as the one kit's image. With any mixin, v0.57.0 still builds `-kit-N` images.
 
 Caveat: `sbx-kit-src`, `sandbox-kit-assembled` and the `-kit-N` suffix are internal `sbx` names, not a documented interface. Warden should treat a chain it cannot follow as "unknown", never as "out of date".
 
