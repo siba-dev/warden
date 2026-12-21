@@ -1,7 +1,7 @@
 name: sbx compatibility
 
 # Runs warden's sbx client against the real sbx on Linux (TestSbxCompatibility in internal/kitsync):
-# kit inspect, create, ls, the sync check before and after a kit edit, update and rm.
+# kit inspect, error messages, and a workload-only and a mixin sandbox with the sync check.
 # Every run tests each supported version in .github/sbx-versions, side by side. The weekly
 # run also tests the newest sbx and fails while it is not in that list, so a new release gets
 # checked and added (or warden fixed). A manual run can test one version instead.
