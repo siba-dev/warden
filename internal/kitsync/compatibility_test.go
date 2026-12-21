@@ -17,20 +17,20 @@ import (
 // gitKit is a mixin from Docker's kit examples, pinned to a commit so it never changes under the test.
 const gitKit = "git+https://github.com/docker/sandbox-kit-spec.git#ref=a09a310bee80ce8d680437a04e5c0f0c889403f6&dir=examples/motd"
 
-// TestRealSbx runs warden's sbx client against the real sbx, the way warden uses it, with a
+// TestSbxCompatibility runs warden's sbx client against the real sbx, the way warden uses it, with a
 // registry workload and, as mixins, a local directory, a registry kit and a git kit. It checks
 // the kits for the catalog, creates a sandbox, finds it, runs a command in it with `sbx run`, runs the sync check against profiles
 // that differ from the sandbox in every way warden reports (a kit edited, added, removed,
 // reordered), makes sure an update with a broken kit leaves the sandbox alone, updates it and
 // removes it. It needs a working sbx (KVM on Linux, signed in, git kits from github.com/docker/
-// allowed) and takes minutes, so it is skipped unless WARDEN_SBX_E2E is set. The sbx-e2e
+// allowed) and takes minutes, so it is skipped unless WARDEN_SBX_COMPATIBILITY is set. The sbx-compatibility
 // workflow runs it for every supported sbx version; to run it yourself (it creates and removes
 // one sandbox):
 //
-//	WARDEN_SBX_E2E=1 go test -run TestRealSbx -v -timeout 30m ./internal/kitsync
-func TestRealSbx(t *testing.T) {
-	if os.Getenv("WARDEN_SBX_E2E") == "" {
-		t.Skip("set WARDEN_SBX_E2E=1 to test against the real sbx (creates and removes a sandbox)")
+//	WARDEN_SBX_COMPATIBILITY=1 go test -run TestSbxCompatibility -v -timeout 30m ./internal/kitsync
+func TestSbxCompatibility(t *testing.T) {
+	if os.Getenv("WARDEN_SBX_COMPATIBILITY") == "" {
+		t.Skip("set WARDEN_SBX_COMPATIBILITY=1 to test against the real sbx (creates and removes a sandbox)")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
@@ -42,15 +42,15 @@ func TestRealSbx(t *testing.T) {
 	if err := os.Mkdir(project, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	local := filepath.Join(root, "warden-e2e-local")
-	writeKit(t, local, "Warden e2e local", "local one")
-	extra := filepath.Join(root, "warden-e2e-extra")
-	writeKit(t, extra, "Warden e2e extra", "extra")
+	local := filepath.Join(root, "warden-compat-local")
+	writeKit(t, local, "Warden compat local", "local one")
+	extra := filepath.Join(root, "warden-compat-extra")
+	writeKit(t, extra, "Warden compat extra", "extra")
 	const workload, registry = "sbx/shell", "sbx/gitlab"
 
 	mixins := []string{local, registry, gitKit}
-	p := config.Profile{Name: "e2e", Workload: workload, Mixins: mixins}
-	name := fmt.Sprintf("warden-e2e-%d", time.Now().Unix())
+	p := config.Profile{Name: "compat", Workload: workload, Mixins: mixins}
+	name := fmt.Sprintf("warden-compat-%d", time.Now().Unix())
 	spec := sbx.CreateSpec{Name: name, Workload: workload, Project: project, Mixins: mixins}
 
 	step(t, "every kit source: classify and inspect for the catalog")
@@ -72,8 +72,8 @@ func TestRealSbx(t *testing.T) {
 			t.Errorf("CheckKit(%s, %s) not verified: %+v", k.ref, k.kind, r)
 		}
 	}
-	if info, err := c.InspectKit(ctx, local); err != nil || info.Title() != "Warden e2e local" {
-		t.Errorf("InspectKit(local) = %+v, %v; want the title Warden e2e local", info, err)
+	if info, err := c.InspectKit(ctx, local); err != nil || info.Title() != "Warden compat local" {
+		t.Errorf("InspectKit(local) = %+v, %v; want the title Warden compat local", info, err)
 	}
 	if t.Failed() {
 		t.FailNow()
@@ -125,7 +125,7 @@ func TestRealSbx(t *testing.T) {
 
 	step(t, "run a command in the sandbox (warden run on an existing sandbox)")
 	var out, errb strings.Builder
-	run := sbx.RunSpec{Name: name, Exists: true, AgentArgs: []string{"-c", "cat /etc/warden-e2e-* /etc/motd"}}
+	run := sbx.RunSpec{Name: name, Exists: true, AgentArgs: []string{"-c", "cat /etc/warden-compat-* /etc/motd"}}
 	if err := c.Run(ctx, run, strings.NewReader(""), &out, &errb); err != nil {
 		t.Errorf("Run: %v\nstdout: %s\nstderr: %s", err, out.String(), errb.String())
 	}
@@ -160,14 +160,14 @@ func TestRealSbx(t *testing.T) {
 	}
 
 	step(t, "sync check after editing the local kit")
-	writeKit(t, local, "Warden e2e local", "local two")
+	writeKit(t, local, "Warden compat local", "local two")
 	st := Gather(ctx, c, name, p)
 	if want := []Change{{KitChanged, local}}; st.State != OutOfDate || !reflect.DeepEqual(st.Changes, want) {
 		t.Fatalf("after editing the kit: %v %v %s, want out of date %v", st.State, st.Changes, st.Reason, want)
 	}
 
 	step(t, "an update with a broken kit keeps the sandbox")
-	broken := filepath.Join(root, "warden-e2e-broken")
+	broken := filepath.Join(root, "warden-compat-broken")
 	if err := os.Mkdir(broken, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func kitYAML(title, stem, text string) string {
 	return `# syntax=docker/sandbox-kit:3
 schemaVersion: "3"
 displayName: ` + title + `
-description: A kit for warden's end-to-end test
+description: A kit for warden's sbx compatibility test
 kind: mixin
 version: "1.0.0"
 build: |
