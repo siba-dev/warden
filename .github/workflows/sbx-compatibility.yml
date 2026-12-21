@@ -69,6 +69,11 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
 
+      # The test's registry mixin, sbx/github-ssh, needs an SSH agent on the host. This one has no
+      # keys. It starts before sbx, whose daemon looks for it.
+      - name: Start an SSH agent
+        run: ssh-agent -a "$RUNNER_TEMP/ssh-agent.sock" >/dev/null && echo "SSH_AUTH_SOCK=$RUNNER_TEMP/ssh-agent.sock" >> "$GITHUB_ENV"
+
       - name: Install sbx ${{ matrix.sbx }}
         id: install
         env:

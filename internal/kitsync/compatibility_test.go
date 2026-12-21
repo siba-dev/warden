@@ -32,7 +32,7 @@ const (
 // sbx: its JSON, its error messages and how a sandbox is traced to the kits it was built from.
 // What warden makes of that (mixins added, removed, reordered, broken kits) is unit-tested.
 // It needs a working sbx (KVM on Linux, signed in, git kits from github.com/docker/ allowed) and
-// takes minutes, so it is skipped unless WARDEN_SBX_COMPATIBILITY is set. The sbx-compatibility
+// an SSH agent, with or without keys (for sbx/github-ssh), and takes minutes, so it is skipped unless WARDEN_SBX_COMPATIBILITY is set. The sbx-compatibility
 // workflow runs it for every supported sbx version; to run it yourself (it creates and removes
 // two sandboxes):
 //
