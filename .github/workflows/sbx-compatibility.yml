@@ -1,61 +1,29 @@
 name: sbx compatibility
 
-# Runs warden's sbx client against the real sbx on Linux (TestSbxCompatibility in internal/kitsync):
-# kit inspect, error messages, and a workload-only and a mixin sandbox with the sync check.
-# Every run tests each supported version in .github/sbx-versions, side by side. The weekly
-# run also tests the newest sbx and fails while it is not in that list, so a new release gets
-# checked and added (or warden fixed). A manual run can test one version instead.
+# Runs warden's commands against one version of the real sbx on Linux and saves sbx's answers as an
+# artifact (TestSbxCompatibility in internal/kitsync). Only started by hand: it pulls from Docker
+# Hub, which limits the pulls of an account.
 on:
-  push:
-    branches: [main]
-  pull_request:
-  schedule:
-    - cron: "17 5 * * 1" # Mondays 05:17 UTC
   workflow_dispatch:
     inputs:
       sbx-version:
-        description: One sbx version to test (such as 0.57.0, or latest); empty tests the supported ones and the newest
-        default: ""
+        description: The sbx version, such as 0.57.0, or latest
+        required: true
+
+run-name: sbx compatibility ${{ inputs.sbx-version }}
 
 permissions:
   contents: read
 
+# One at a time, for the pull limit.
 concurrency:
-  group: sbx-compatibility-${{ github.ref }}
-  cancel-in-progress: true
+  group: sbx-compatibility
 
 jobs:
-  versions:
-    name: sbx versions
-    runs-on: ubuntu-latest
-    outputs:
-      list: ${{ steps.list.outputs.list }}
-    steps:
-      - uses: actions/checkout@v7
-      - id: list
-        env:
-          ONE: ${{ inputs.sbx-version }}
-          LATEST: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
-        run: |
-          if [ -n "$ONE" ]; then
-            list="$(jq -cn --arg v "$ONE" '[$v]')"
-          else
-            list="$(grep -v '^\s*#' .github/sbx-versions | grep -v '^\s*$' | jq -Rnc '[inputs | gsub("\\s"; "")]')"
-            if [ "$LATEST" = true ]; then
-              list="$(jq -c '. + ["latest"]' <<<"$list")"
-            fi
-          fi
-          echo "list=$list" | tee -a "$GITHUB_OUTPUT"
-
   compatibility:
-    name: sbx ${{ matrix.sbx }} (Linux)
-    needs: versions
+    name: sbx ${{ inputs.sbx-version }} (Linux)
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        sbx: ${{ fromJSON(needs.versions.outputs.list) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -69,15 +37,15 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm
 
-      # The test's registry mixin, sbx/github-ssh, needs an SSH agent on the host. This one has no
+      # The registry mixin, sbx/github-ssh, needs an SSH agent on the host. This one has no
       # keys. It starts before sbx, whose daemon looks for it.
       - name: Start an SSH agent
         run: ssh-agent -a "$RUNNER_TEMP/ssh-agent.sock" >/dev/null && echo "SSH_AUTH_SOCK=$RUNNER_TEMP/ssh-agent.sock" >> "$GITHUB_ENV"
 
-      - name: Install sbx ${{ matrix.sbx }}
+      - name: Install sbx ${{ inputs.sbx-version }}
         id: install
         env:
-          WANT: ${{ matrix.sbx }}
+          WANT: ${{ inputs.sbx-version }}
         run: |
           curl -fsSL https://get.docker.com | sudo REPO_ONLY=1 sh
           if [ "$WANT" = latest ]; then
@@ -94,51 +62,29 @@ jobs:
           sbx version || sbx --version
           echo "version=$(dpkg-query -W -f='${Version}' docker-sbx | cut -d- -f1)" | tee -a "$GITHUB_OUTPUT"
 
-      # sbx needs a Docker sign-in for everything warden runs. Without the secrets (not set
-      # yet, or a PR from a fork) the test is skipped with a warning instead of failing.
+      # sbx needs a Docker sign-in for everything warden runs.
       - name: Sign in to Docker
-        id: login
         env:
           DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
           DOCKER_PAT: ${{ secrets.DOCKER_PAT }}
-        run: |
-          if [ -z "$DOCKER_PAT" ] || [ -z "$DOCKER_USERNAME" ]; then
-            echo "::warning::DOCKER_USERNAME or DOCKER_PAT is not set, so the sbx compatibility test is skipped"
-            exit 0
-          fi
-          echo "$DOCKER_PAT" | sbx login --username "$DOCKER_USERNAME" --password-stdin
-          echo "signed_in=true" >> "$GITHUB_OUTPUT"
+        run: echo "$DOCKER_PAT" | sbx login --username "$DOCKER_USERNAME" --password-stdin
 
-      # sbx takes remote kits only from Docker Hub by default; the test also uses a git kit
+      # sbx takes remote kits only from Docker Hub by default; the pipeline also uses a git kit
       # from github.com/docker/sandbox-kit-spec.
       # A fresh sbx creates nothing until a network policy is chosen (sbx asks on first use).
       - name: Allow git kits from github.com/docker/, set the network policy
-        if: steps.login.outputs.signed_in == 'true'
         run: |
           sbx settings set kit.allowedSources '["docker.io/","github.com/docker/"]'
           sbx policy init balanced
 
-      - name: Compatibility test
-        if: steps.login.outputs.signed_in == 'true'
+      - name: Run warden's commands and save sbx's answers
         env:
-          WARDEN_SBX_COMPATIBILITY: "1"
+          WARDEN_SBX_COMPATIBILITY: ${{ runner.temp }}/sbx-outputs
         run: go test -run TestSbxCompatibility -v -timeout 35m ./internal/kitsync
 
-      - name: Leftover sandboxes
-        if: always() && steps.login.outputs.signed_in == 'true'
-        run: |
-          sbx ls || true
-          for name in $(sbx ls --json 2>/dev/null | jq -r '.[].name' | grep '^warden-compat-' || true); do
-            sbx rm --force "$name" || true
-          done
-
-      # Last, so a new release is tested even while it is not supported yet.
-      - name: Newest sbx is in the supported list
-        if: matrix.sbx == 'latest'
-        env:
-          VERSION: ${{ steps.install.outputs.version }}
-        run: |
-          if ! grep -qx "$VERSION" <(grep -v '^\s*#' .github/sbx-versions | tr -d ' \t'); then
-            echo "::error::sbx $VERSION is out and not in .github/sbx-versions. If the test above passed, add it there."
-            exit 1
-          fi
+      # Also when the run failed: the answers show what changed.
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.install.outputs.version != ''
+        with:
+          name: sbx-${{ steps.install.outputs.version }}
+          path: ${{ runner.temp }}/sbx-outputs

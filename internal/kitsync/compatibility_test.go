@@ -2,8 +2,9 @@ package kitsync
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -15,43 +16,55 @@ import (
 	"github.com/siba-dev/warden/internal/sbx"
 )
 
-// gitKit is a mixin from Docker's kit examples, pinned to a commit so it never changes under the test.
-const gitKit = "git+https://github.com/docker/sandbox-kit-spec.git#ref=a09a310bee80ce8d680437a04e5c0f0c889403f6&dir=examples/motd"
-
-// The registry kits: both have more than one version, so a profile can name another version than
-// the sandbox was created from. To warden that is the same kit with other content, as when a tag
-// such as latest moves. githubSSH is only a few kilobytes.
+// The kits are pinned to exact content, so that only another sbx or another warden changes the
+// result: Docker Hub tags move, version tags such as sbx/shell:1.1.0 too. Of both registry kits
+// there are two versions, so a profile can name another one than the sandbox was created from.
+// To warden that is the same kit with other content, as when a tag moves.
 const (
-	shell        = "sbx/shell"
-	shellOther   = "sbx/shell:1.0.0"
-	githubSSH    = "sbx/github-ssh:1.2.0"
-	githubSSHNew = "sbx/github-ssh:1.2.1"
+	shell        = "sbx/shell@sha256:3dbfeb4ac5f4de852490d94466014fb4cfe4fe4933457a70c8ebb83d6b32e839"      // 1.1.0
+	shellOther   = "sbx/shell@sha256:897303c25b0eef2a4464a99efccb1d65bb3083d7180041c045aadeaa5022f0b2"      // 1.0.0
+	githubSSH    = "sbx/github-ssh@sha256:0f427f631f8f4c33b0756028c118581d8d6745817b078414f86444ac6f6f91f4" // 1.2.0
+	githubSSHNew = "sbx/github-ssh@sha256:771a69933fee8fb2cf34df4ce38bff2997cbaaa9a58835f394d6d14c3989e2a2" // 1.2.1
+	gitKit       = "git+https://github.com/docker/sandbox-kit-spec.git#ref=a09a310bee80ce8d680437a04e5c0f0c889403f6&dir=examples/motd"
+	busybox      = "busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028" // 1.37, for the local kit
 )
 
-// TestSbxCompatibility runs warden's sbx client against the real sbx. It checks what depends on
-// sbx: its JSON, its error messages and how a sandbox is traced to the kits it was built from.
-// What warden makes of that (mixins added, removed, reordered, broken kits) is unit-tested.
-// It needs a working sbx (KVM on Linux, signed in, git kits from github.com/docker/ allowed) and
-// an SSH agent, with or without keys (for sbx/github-ssh), and takes minutes, so it is skipped unless WARDEN_SBX_COMPATIBILITY is set. The sbx-compatibility
-// workflow runs it for every supported sbx version; to run it yourself (it creates and removes
-// two sandboxes):
+// TestSbxCompatibility is what the sbx compatibility pipeline runs (.github/workflows/sbx-compatibility.yml),
+// for one sbx version at a time. It runs warden's commands against the real sbx, checks what warden makes
+// of the answers, and saves the answers of every sync check, for tests that need no sbx.
 //
-//	WARDEN_SBX_COMPATIBILITY=1 go test -run TestSbxCompatibility -v -timeout 30m ./internal/kitsync
+// It needs a working sbx (KVM on Linux, signed in, git kits from github.com/docker/ allowed) and
+// an SSH agent, with or without keys (for sbx/github-ssh). It takes minutes and pulls from Docker
+// Hub, so it is skipped unless WARDEN_SBX_COMPATIBILITY names the directory to save to. To run it
+// yourself (it creates and removes two sandboxes):
+//
+//	WARDEN_SBX_COMPATIBILITY=/tmp/sbx-outputs go test -run TestSbxCompatibility -v -timeout 30m ./internal/kitsync
 func TestSbxCompatibility(t *testing.T) {
-	if os.Getenv("WARDEN_SBX_COMPATIBILITY") == "" {
-		t.Skip("set WARDEN_SBX_COMPATIBILITY=1 to test against the real sbx (creates and removes two sandboxes)")
+	save := os.Getenv("WARDEN_SBX_COMPATIBILITY")
+	if save == "" {
+		t.Skip("set WARDEN_SBX_COMPATIBILITY to a directory to run against the real sbx (creates and removes two sandboxes)")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 
-	root := t.TempDir()
+	// A fixed path and fixed sandbox names (below): both end up in the saved answers.
+	root := filepath.Join(os.TempDir(), "warden-compat")
+	if err := os.RemoveAll(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	project := filepath.Join(root, "project")
+	if err := os.MkdirAll(project, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	local := filepath.Join(root, "warden-compat-local")
 	writeKit(t, local, "Warden compat local", "local one")
 
+	out := &outputs{dir: save, kits: map[string][]byte{}}
 	t.Run("kits", func(t *testing.T) { testKits(sbx.WithLog(ctx, testLog{t}), t, local) })
 	t.Run("errors", func(t *testing.T) { testErrors(sbx.WithLog(ctx, testLog{t}), t, root) })
-	t.Run("workload only", func(t *testing.T) { testWorkloadOnly(sbx.WithLog(ctx, testLog{t}), t) })
-	t.Run("mixins", func(t *testing.T) { testMixins(sbx.WithLog(ctx, testLog{t}), t, local) })
+	t.Run("workload only", func(t *testing.T) { testWorkloadOnly(sbx.WithLog(ctx, testLog{t}), t, out, project) })
+	t.Run("mixins", func(t *testing.T) { testMixins(sbx.WithLog(ctx, testLog{t}), t, out, project, local) })
 }
 
 // testKits inspects a kit from every source, as the catalog does.
@@ -89,20 +102,19 @@ func testErrors(ctx context.Context, t *testing.T, root string) {
 }
 
 // testWorkloadOnly covers a sandbox without mixins, which sbx v0.57.0 no longer assembles.
-func testWorkloadOnly(ctx context.Context, t *testing.T) {
-	spec := sbx.CreateSpec{Name: sandboxName("workload"), Workload: shell, Project: t.TempDir()}
+func testWorkloadOnly(ctx context.Context, t *testing.T, out *outputs, project string) {
+	spec := sbx.CreateSpec{Name: "warden-compat-workload", Workload: shell, Project: project}
 	create(ctx, t, spec)
-	wantSync(ctx, t, spec.Name, config.Profile{Workload: shell})
-	wantSync(ctx, t, spec.Name, config.Profile{Workload: shellOther}, Change{KitChanged, shellOther})
+	out.wantSync(ctx, t, "workload-only", spec.Name, config.Profile{Workload: shell})
+	out.wantSync(ctx, t, "workload-only-changed", spec.Name, config.Profile{Workload: shellOther}, Change{KitChanged, shellOther})
 	remove(ctx, t, spec.Name)
 }
 
 // testMixins takes a sandbox with a mixin from every source through its life.
-func testMixins(ctx context.Context, t *testing.T, local string) {
+func testMixins(ctx context.Context, t *testing.T, out *outputs, project, local string) {
 	c := sbx.Exec{}
-	project := t.TempDir()
 	p := config.Profile{Workload: shell, Mixins: []string{local, githubSSH, gitKit}}
-	spec := sbx.CreateSpec{Name: sandboxName("mixins"), Workload: p.Workload, Project: project, Mixins: p.Mixins}
+	spec := sbx.CreateSpec{Name: "warden-compat-mixins", Workload: p.Workload, Project: project, Mixins: p.Mixins}
 	create(ctx, t, spec)
 
 	list, err := c.List(ctx)
@@ -114,36 +126,32 @@ func testMixins(ctx context.Context, t *testing.T, local string) {
 	}
 
 	// Every mixin left a file in the sandbox.
-	var out, errb strings.Builder
+	var stdout, stderr strings.Builder
 	run := sbx.RunSpec{Name: spec.Name, Exists: true, AgentArgs: []string{"-c",
 		"cat /etc/warden-compat-local /etc/motd /usr/share/github-ssh/known_hosts"}}
-	if err := c.Run(ctx, run, strings.NewReader(""), &out, &errb); err != nil {
+	if err := c.Run(ctx, run, strings.NewReader(""), &stdout, &stderr); err != nil {
 		t.Errorf("Run: %v", err)
 	}
 	for _, want := range []string{"local one", "hello world", "github.com ssh-"} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("the sandbox lacks a mixin's file: no %q in\n%s\nstderr: %s", want, out.String(), errb.String())
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("the sandbox lacks a mixin's file: no %q in\n%s\nstderr: %s", want, stdout.String(), stderr.String())
 		}
 	}
 
-	wantSync(ctx, t, spec.Name, p)
+	out.wantSync(ctx, t, "mixins", spec.Name, p)
 
 	p.Mixins = []string{local, githubSSHNew, gitKit}
-	wantSync(ctx, t, spec.Name, p, Change{KitChanged, githubSSHNew})
+	out.wantSync(ctx, t, "registry-kit-changed", spec.Name, p, Change{KitChanged, githubSSHNew})
 
 	writeKit(t, local, "Warden compat local", "local two")
-	wantSync(ctx, t, spec.Name, p, Change{KitChanged, local}, Change{KitChanged, githubSSHNew})
+	out.wantSync(ctx, t, "local-kit-edited", spec.Name, p, Change{KitChanged, local}, Change{KitChanged, githubSSHNew})
 
 	// An update is a remove and a create.
 	remove(ctx, t, spec.Name)
 	spec.Mixins = p.Mixins
 	create(ctx, t, spec)
-	wantSync(ctx, t, spec.Name, p)
+	out.wantSync(ctx, t, "updated", spec.Name, p)
 	remove(ctx, t, spec.Name)
-}
-
-func sandboxName(what string) string {
-	return fmt.Sprintf("warden-compat-%s-%d", what, time.Now().Unix())
 }
 
 // create creates a sandbox, checks that sbx lists its kits, and removes it when the test ends early.
@@ -186,16 +194,82 @@ func remove(ctx context.Context, t *testing.T, name string) {
 	}
 }
 
-// wantSync runs the sync check of sandbox name against p: in sync, or out of date with changes.
-func wantSync(ctx context.Context, t *testing.T, name string, p config.Profile, changes ...Change) {
+// outputs saves sbx's raw answers, one directory per sync check (a scenario).
+type outputs struct {
+	dir  string
+	kits map[string][]byte // `sbx kit inspect` by reference: pinned kits are asked for once
+}
+
+// scenario is scenario.json: the profile a sandbox was checked against and the expected result.
+type scenario struct {
+	Workload string
+	Mixins   []string
+	State    string
+	Changes  []string
+}
+
+// wantSync saves the answers a sync check of sandbox name against p reads, then runs the check:
+// in sync, or out of date with changes.
+func (o *outputs) wantSync(ctx context.Context, t *testing.T, dir, name string, p config.Profile, changes ...Change) {
 	t.Helper()
 	want := Status{State: InSync}
 	if len(changes) > 0 {
 		want = Status{State: OutOfDate, Changes: changes}
 	}
-	if st := Gather(ctx, sbx.Exec{}, name, p); !reflect.DeepEqual(st, want) {
-		t.Errorf("sync check against %s %v: %v %v %s, want %v %v", p.Workload, p.Mixins, st.State, st.Changes, st.Reason, want.State, want.Changes)
+	st := Gather(ctx, sbx.Exec{}, name, p)
+
+	sc := scenario{Workload: p.Workload, Mixins: p.Mixins, State: want.State.String()}
+	for _, c := range want.Changes {
+		sc.Changes = append(sc.Changes, c.String())
 	}
+	b, err := json.MarshalIndent(sc, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.write(t, dir, "scenario.json", append(b, '\n'))
+	for _, id := range append([]string{p.Workload}, p.Mixins...) {
+		out, ok := o.kits[id]
+		if !ok {
+			out = raw(ctx, t, "kit", "inspect", id, "--json")
+			if !filepath.IsAbs(id) {
+				o.kits[id] = out
+			}
+		}
+		o.write(t, dir, "kit-inspect-"+kitFile(id)+".json", out)
+	}
+	o.write(t, dir, "inspect.json", raw(ctx, t, "inspect", name, "--json"))
+	o.write(t, dir, "template-ls.json", raw(ctx, t, "template", "ls", "--json"))
+
+	if !reflect.DeepEqual(st, want) {
+		t.Errorf("%s: %v %v %s, want %v %v", dir, st.State, st.Changes, st.Reason, want.State, want.Changes)
+	}
+}
+
+func (o *outputs) write(t *testing.T, scenario, file string, b []byte) {
+	t.Helper()
+	dir := filepath.Join(o.dir, scenario)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, file), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// raw is what sbx prints, unparsed.
+func raw(ctx context.Context, t *testing.T, args ...string) []byte {
+	t.Helper()
+	out, err := exec.CommandContext(ctx, "sbx", append([]string{"--no-input"}, args...)...).Output()
+	if err != nil {
+		t.Errorf("sbx %s: %v", strings.Join(args, " "), err)
+	}
+	return out
+}
+
+// kitFile is a short file name for a kit reference: shell, github-ssh, motd, warden-compat-local.
+func kitFile(ref string) string {
+	ref, _, _ = strings.Cut(filepath.ToSlash(ref), "@")
+	return ref[strings.LastIndex(ref, "/")+1:]
 }
 
 func listed(list []sbx.Sandbox, name string) bool {
@@ -221,7 +295,7 @@ description: A kit for warden's sbx compatibility test
 kind: mixin
 version: "1.0.0"
 build: |
-  FROM busybox:1.37 AS build
+  FROM ` + busybox + ` AS build
   RUN mkdir -p /out/etc && echo "` + text + `" > /out/etc/` + stem + `
   FROM scratch
   COPY --from=build /out/ /
