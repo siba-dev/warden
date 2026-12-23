@@ -82,6 +82,12 @@ jobs:
           WARDEN_SBX_COMPATIBILITY: ${{ runner.temp }}/sbx-outputs
         run: go test -run TestSbxCompatibility -v -timeout 35m ./internal/kitsync
 
+      # In the log too: Claude's cloud sessions can read logs but not download artifacts.
+      - name: Show sbx's answers
+        if: always() && steps.install.outputs.version != ''
+        working-directory: ${{ runner.temp }}
+        run: grep -r '' sbx-outputs
+
       # Also when the run failed: the answers show what changed.
       - uses: actions/upload-artifact@v7
         if: always() && steps.install.outputs.version != ''
