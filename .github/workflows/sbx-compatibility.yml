@@ -1,0 +1,90 @@
+name: sbx compatibility
+
+# Runs warden's commands against one version of the real sbx on Linux and saves sbx's answers as an
+# artifact (TestSbxCompatibility in internal/kitsync). Only started by hand: it pulls from Docker
+# Hub, which limits the pulls of an account.
+on:
+  workflow_dispatch:
+    inputs:
+      sbx-version:
+        description: The sbx version, such as 0.57.0, or latest
+        required: true
+
+run-name: sbx compatibility ${{ inputs.sbx-version }}
+
+permissions:
+  contents: read
+
+# One at a time, for the pull limit.
+concurrency:
+  group: sbx-compatibility
+
+jobs:
+  compatibility:
+    name: sbx ${{ inputs.sbx-version }} (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      # The registry mixin, sbx/github-ssh, needs an SSH agent on the host. This one has no
+      # keys. It starts before sbx, whose daemon looks for it.
+      - name: Start an SSH agent
+        run: ssh-agent -a "$RUNNER_TEMP/ssh-agent.sock" >/dev/null && echo "SSH_AUTH_SOCK=$RUNNER_TEMP/ssh-agent.sock" >> "$GITHUB_ENV"
+
+      - name: Install sbx ${{ inputs.sbx-version }}
+        id: install
+        env:
+          WANT: ${{ inputs.sbx-version }}
+        run: |
+          curl -fsSL https://get.docker.com | sudo REPO_ONLY=1 sh
+          if [ "$WANT" = latest ]; then
+            sudo apt-get install -y docker-sbx
+          else
+            pkg="$(apt-cache madison docker-sbx | awk -v v="$WANT-" 'index($3, v) == 1 { print $3; exit }')"
+            if [ -z "$pkg" ]; then
+              echo "::error::sbx $WANT is not in Docker's apt repository"
+              apt-cache madison docker-sbx
+              exit 1
+            fi
+            sudo apt-get install -y "docker-sbx=$pkg"
+          fi
+          sbx version || sbx --version
+          echo "version=$(dpkg-query -W -f='${Version}' docker-sbx | cut -d- -f1)" | tee -a "$GITHUB_OUTPUT"
+
+      # sbx needs a Docker sign-in for everything warden runs.
+      - name: Sign in to Docker
+        env:
+          DOCKER_USERNAME: ${{ secrets.DOCKER_USERNAME }}
+          DOCKER_PAT: ${{ secrets.DOCKER_PAT }}
+        run: echo "$DOCKER_PAT" | sbx login --username "$DOCKER_USERNAME" --password-stdin
+
+      # sbx takes remote kits only from Docker Hub by default; the pipeline also uses a git kit
+      # from github.com/docker/sandbox-kit-spec.
+      # A fresh sbx creates nothing until a network policy is chosen (sbx asks on first use).
+      - name: Allow git kits from github.com/docker/, set the network policy
+        run: |
+          sbx settings set kit.allowedSources '["docker.io/","github.com/docker/"]'
+          sbx policy init balanced
+
+      - name: Run warden's commands and save sbx's answers
+        env:
+          WARDEN_SBX_COMPATIBILITY: ${{ runner.temp }}/sbx-outputs
+        run: go test -run TestSbxCompatibility -v -timeout 35m ./internal/kitsync
+
+      # Also when the run failed: the answers show what changed.
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.install.outputs.version != ''
+        with:
+          name: sbx-${{ steps.install.outputs.version }}
+          path: ${{ runner.temp }}/sbx-outputs
