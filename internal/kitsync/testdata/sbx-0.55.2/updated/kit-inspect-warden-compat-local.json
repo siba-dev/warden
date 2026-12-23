@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "3",
+  "kind": "mixin",
+  "name": "warden-compat-local",
+  "displayName": "Warden compat local",
+  "description": "A kit for warden's sbx compatibility test",
+  "sandbox": {
+    "image": "sbx-kit-src:warden-compat-local-a97b4c3d117f"
+  }
+}

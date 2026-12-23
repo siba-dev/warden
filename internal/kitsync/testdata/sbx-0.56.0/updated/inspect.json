@@ -1,0 +1,39 @@
+{
+  "id": "8ca8bc5d-21b9-4709-b2d7-04673996298e",
+  "created_at": "2026-12-23T11:14:28Z",
+  "name": "warden-compat-mixins",
+  "agent": "shell",
+  "kits": [
+    "docker.io/sbx/shell@sha256:3dbfeb4ac5f4de852490d94466014fb4cfe4fe4933457a70c8ebb83d6b32e839",
+    "/tmp/warden-compat/warden-compat-local",
+    "sbx/github-ssh@sha256:771a69933fee8fb2cf34df4ce38bff2997cbaaa9a58835f394d6d14c3989e2a2",
+    "git+https://github.com/docker/sandbox-kit-spec.git#ref=a09a310bee80ce8d680437a04e5c0f0c889403f6&dir=examples/motd"
+  ],
+  "state": "running",
+  "created_version": "v0.56.0",
+  "uptime": "4s",
+  "image": "sandbox-kit-assembled:44f51f2c256cf44d",
+  "image_digest": "sha256:370b69398da0f3ded1af231638bc3f4a9edfdf7c98cc9d4f6aeb8b26bf28e062",
+  "workspace": "/tmp/warden-compat/project",
+  "network": "warden-compat-mixins",
+  "network_policy": {
+    "scope": "global"
+  },
+  "proxy": "172.17.0.0:3128",
+  "mcp_gateway": true,
+  "mcp_mode": "dynamic",
+  "mcp_servers": [],
+  "runtime_mounts": [],
+  "sessions": 0,
+  "daemon_version": "v0.56.0",
+  "daemon_uptime": "47s",
+  "host_mounts": [
+    {
+      "container_target": "/tmp/warden-compat/project",
+      "host_path": "/tmp/warden-compat/project",
+      "read_only": false
+    }
+  ],
+  "working_dir": "",
+  "effective_working_dir": "/tmp/warden-compat/project"
+}

@@ -101,7 +101,7 @@ func testErrors(ctx context.Context, t *testing.T, root string) {
 	}
 }
 
-// testWorkloadOnly covers a sandbox without mixins, which sbx v0.57.0 no longer assembles.
+// testWorkloadOnly covers a sandbox without mixins: sbx does not assemble it, so it has no -kit-N images.
 func testWorkloadOnly(ctx context.Context, t *testing.T, out *outputs, project string) {
 	spec := sbx.CreateSpec{Name: "warden-compat-workload", Workload: shell, Project: project}
 	create(ctx, t, spec)

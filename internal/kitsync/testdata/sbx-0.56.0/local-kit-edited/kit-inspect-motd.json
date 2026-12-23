@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "3",
+  "kind": "mixin",
+  "name": "motd",
+  "displayName": "MOTD",
+  "description": "Single-file kit — the content recipe lives in the inline build block instead of a companion Dockerfile",
+  "sandbox": {
+    "image": "sbx-kit-src:motd-d1e7b85cb4b4"
+  }
+}

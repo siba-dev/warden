@@ -1,0 +1,8 @@
+{
+  "Workload": "sbx/shell@sha256:897303c25b0eef2a4464a99efccb1d65bb3083d7180041c045aadeaa5022f0b2",
+  "Mixins": null,
+  "State": "out of date",
+  "Changes": [
+    "sbx/shell@sha256:897303c25b0eef2a4464a99efccb1d65bb3083d7180041c045aadeaa5022f0b2: changed"
+  ]
+}

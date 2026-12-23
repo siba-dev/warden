@@ -1,0 +1,13 @@
+{
+  "Workload": "sbx/shell@sha256:3dbfeb4ac5f4de852490d94466014fb4cfe4fe4933457a70c8ebb83d6b32e839",
+  "Mixins": [
+    "/tmp/warden-compat/warden-compat-local",
+    "sbx/github-ssh@sha256:771a69933fee8fb2cf34df4ce38bff2997cbaaa9a58835f394d6d14c3989e2a2",
+    "git+https://github.com/docker/sandbox-kit-spec.git#ref=a09a310bee80ce8d680437a04e5c0f0c889403f6\u0026dir=examples/motd"
+  ],
+  "State": "out of date",
+  "Changes": [
+    "/tmp/warden-compat/warden-compat-local: changed",
+    "sbx/github-ssh@sha256:771a69933fee8fb2cf34df4ce38bff2997cbaaa9a58835f394d6d14c3989e2a2: changed"
+  ]
+}
