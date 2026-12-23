@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "3",
+  "kind": "mixin",
+  "name": "github-ssh",
+  "displayName": "GitHub SSH",
+  "description": "Pre-populates GitHub host keys so SSH operations work without interactive host verification prompts.",
+  "sourceURL": "https://github.com/docker-hardened-images/definitions",
+  "licenses": [
+    "Apache-2.0"
+  ],
+  "sandbox": {
+    "image": "docker.io/sbx/github-ssh@sha256:771a69933fee8fb2cf34df4ce38bff2997cbaaa9a58835f394d6d14c3989e2a2"
+  }
+}

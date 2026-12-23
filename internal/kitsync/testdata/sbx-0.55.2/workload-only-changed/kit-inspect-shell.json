@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "3",
+  "kind": "sandbox",
+  "name": "shell",
+  "displayName": "Shell",
+  "description": "A plain shell sandbox on DHI: bash, git, apt, a Docker engine with compose and buildx that sbx starts automatically, plus common CLI tooling (curl, gh, jq, make) and Python with pip and uv. The base workload agent mixins layer onto; it ships no agent and declares no credentials.",
+  "sourceURL": "https://github.com/docker-hardened-images/definitions",
+  "licenses": [
+    "Apache-2.0"
+  ],
+  "sandbox": {
+    "image": "docker.io/sbx/shell@sha256:897303c25b0eef2a4464a99efccb1d65bb3083d7180041c045aadeaa5022f0b2",
+    "entrypoint": [
+      "bash"
+    ],
+    "command": {
+      "default": [
+        "-c",
+        "exec \"$@\"",
+        "bash",
+        "bash",
+        "-l"
+      ]
+    }
+  }
+}

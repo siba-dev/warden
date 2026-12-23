@@ -1,0 +1,78 @@
+[
+  {
+    "id": "sha256:da643fd3c22c360ccbe2df322fc3223e3177ca243293d8facffb040b10e933e5",
+    "repository": "docker.io/library/sandbox-kit-assembled",
+    "tag": "a4e6f683c03111fe",
+    "digest": "sha256:da643fd3c22c360ccbe2df322fc3223e3177ca243293d8facffb040b10e933e5",
+    "flavor": "shell",
+    "created_at": "2026-12-19T08:58:52Z",
+    "size": 233043798
+  },
+  {
+    "id": "sha256:3dbfeb4ac5f4de852490d94466014fb4cfe4fe4933457a70c8ebb83d6b32e839",
+    "repository": "docker.io/library/sandbox-kit-assembled",
+    "tag": "a4e6f683c03111fe-kit-0",
+    "digest": "sha256:3dbfeb4ac5f4de852490d94466014fb4cfe4fe4933457a70c8ebb83d6b32e839",
+    "flavor": "shell",
+    "created_at": "2026-12-19T08:58:52Z",
+    "size": 233169175
+  },
+  {
+    "id": "sha256:08b66687808fc220a507e0fa7425a4570e307db8b2d697df3463fe214490ea42",
+    "repository": "docker.io/library/sandbox-kit-assembled",
+    "tag": "a4e6f683c03111fe-kit-1",
+    "digest": "sha256:08b66687808fc220a507e0fa7425a4570e307db8b2d697df3463fe214490ea42",
+    "created_at": "2026-12-23T11:17:45Z",
+    "size": 2921
+  },
+  {
+    "id": "sha256:0f427f631f8f4c33b0756028c118581d8d6745817b078414f86444ac6f6f91f4",
+    "repository": "docker.io/library/sandbox-kit-assembled",
+    "tag": "a4e6f683c03111fe-kit-2",
+    "digest": "sha256:0f427f631f8f4c33b0756028c118581d8d6745817b078414f86444ac6f6f91f4",
+    "created_at": "2026-12-01T13:58:57Z",
+    "size": 25299
+  },
+  {
+    "id": "sha256:091ef852195c5e8a7a5635d3bbdf1ffbd57b32835856ae688ab8a1bf91d5ee6d",
+    "repository": "docker.io/library/sandbox-kit-assembled",
+    "tag": "a4e6f683c03111fe-kit-3",
+    "digest": "sha256:091ef852195c5e8a7a5635d3bbdf1ffbd57b32835856ae688ab8a1bf91d5ee6d",
+    "created_at": "2026-12-23T11:17:47Z",
+    "size": 3267
+  },
+  {
+    "id": "sha256:3dbfeb4ac5f4de852490d94466014fb4cfe4fe4933457a70c8ebb83d6b32e839",
+    "repository": "docker.io/library/sandbox-kit-assembled",
+    "tag": "a4e6f683c03111fe-template",
+    "digest": "sha256:3dbfeb4ac5f4de852490d94466014fb4cfe4fe4933457a70c8ebb83d6b32e839",
+    "flavor": "shell",
+    "created_at": "2026-12-19T08:58:52Z",
+    "size": 233169175
+  },
+  {
+    "id": "sha256:3dbfeb4ac5f4de852490d94466014fb4cfe4fe4933457a70c8ebb83d6b32e839",
+    "repository": "docker.io/library/sandbox-kit-assembled",
+    "tag": "ba476c9d2939a797",
+    "digest": "sha256:3dbfeb4ac5f4de852490d94466014fb4cfe4fe4933457a70c8ebb83d6b32e839",
+    "flavor": "shell",
+    "created_at": "2026-12-19T08:58:52Z",
+    "size": 233169175
+  },
+  {
+    "id": "sha256:091ef852195c5e8a7a5635d3bbdf1ffbd57b32835856ae688ab8a1bf91d5ee6d",
+    "repository": "docker.io/library/sbx-kit-src",
+    "tag": "motd-d1e7b85cb4b4",
+    "digest": "sha256:091ef852195c5e8a7a5635d3bbdf1ffbd57b32835856ae688ab8a1bf91d5ee6d",
+    "created_at": "2026-12-23T11:17:47Z",
+    "size": 3267
+  },
+  {
+    "id": "sha256:08b66687808fc220a507e0fa7425a4570e307db8b2d697df3463fe214490ea42",
+    "repository": "docker.io/library/sbx-kit-src",
+    "tag": "warden-compat-local-9d95c1c3a12a",
+    "digest": "sha256:08b66687808fc220a507e0fa7425a4570e307db8b2d697df3463fe214490ea42",
+    "created_at": "2026-12-23T11:17:45Z",
+    "size": 2921
+  }
+]
