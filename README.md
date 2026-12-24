@@ -12,7 +12,7 @@ A convenience layer over Docker sandboxes (`sbx`): a terminal UI and a short com
 ```
 warden                                           open the TUI
 warden run [DIR|PROJECT] [-p PROFILE] [-- ARGS]  launch a sandbox and attach to its agent
-warden reset [-y]                                delete warden's config (saved projects, kits and profiles); -y skips the prompt
+warden reset [-y]                                delete warden's config (saved projects, kits and profiles); -y (--yes) skips the prompt
 warden help                                      show help (also -h and --help, and after reset)
 ```
 
@@ -23,17 +23,17 @@ warden help                                      show help (also -h and --help, 
 | Project list | `↑/↓` move · `a` add · `d` remove the project (asks first) · `s` choose the project's profile · `enter` run its sandbox (creates it first if needed) · `u` update its sandbox when it is out of date (asks first; shown only then) · `x` delete its sandbox (asks first) · `esc` stop an update or delete · `l` show the sbx log of the running or last update or delete · `r` refresh sandboxes and their status (not shown in the key help, since the list refreshes every 5 seconds) · `p` profiles · `k` kits · `q` quit |
 | Update before running | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on run as it is) · `y` update and run · `n` run as it is · `esc` cancel |
 | Update and delete dialogs | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on cancel) · `y` yes · `n` or `esc` cancel |
-| sbx log | `↑/↓` (or `k/j`) scroll · `pgup/pgdown` (or `b/space`) page · `g` start · `G` end · `esc` or `l` back |
+| sbx log | `↑/↓` (or `k/j`) scroll · `pgup/pgdown` (or `b`, `space`/`f`) page · `g`/`home` start · `G`/`end` end · `esc` or `l` back |
 | Profile chooser | `↑/↓` move · `enter` choose (`none` clears it) · `esc` cancel |
 | First run (no projects) | `enter` add your first project · `p` profiles · `k` kits · `q` quit |
-
-The key help puts the keys that switch screens (`p` profiles, `k` kits) on the right, and `q` quit last, on every screen and dialog. `q` quits from anywhere except a text field in the kit and profile forms; there the key help offers `ctrl+c` (twice) instead.
 | Kits | `↑/↓` move · `a` add · `e` edit name and description · `f` fetch name and description from the kit, into the edit form · `d` remove (asks first) · `p` profiles · `esc` back |
 | Profiles | `↑/↓` move · `a` add · `e` edit · `d` remove (asks first) · `k` kits · `esc` back |
 | Kit and profile forms | `tab`/`shift+tab` (or `↑/↓`) next/previous field · `←/→` choose the kit type or the profile's workload · `space` tick a mixin · `enter` save · `esc` cancel |
-| Directory chooser | `↑/↓` move · `→`/`enter` open · `←`/`backspace` up · `space` choose this directory · `.` toggle hidden · `esc` cancel |
+| Directory chooser | `↑/↓` (or `k/j`) move · `→`/`enter` (or `l`) open · `←`/`backspace` (or `h`) up · `space` (or `s`) choose this directory · `.` toggle hidden · `esc` cancel |
 | Remove dialogs (projects, kits, profiles) | `←/→` (or `tab`) choose · `enter` confirm the focused choice (starts on keep) · `y` remove · `n` or `esc` keep |
 | Anywhere | `q` quits (except while typing in a form) · `ctrl+c` twice within 2 seconds to exit (the first press shows a hint) |
+
+The key help puts the keys that switch screens (`p` profiles, `k` kits) on the right, and `q` quit last, on every screen and dialog. `q` quits from anywhere except a text field in the kit and profile forms; there the key help offers `ctrl+c` (twice) instead.
 
 The directory chooser is built in rather than native, so it looks and behaves the same on every OS. It shows directories only and starts in your home directory.
 
@@ -59,13 +59,13 @@ The Details pane lists the `sbx` sandboxes whose workspace is the selected proje
 ```
 warden run                      the current directory, with its project's profile
 warden run ~/code/app           a directory, with its project's profile
-warden run app                  the project whose folder is named app (when ./app is not a directory)
+warden run app                  the project whose folder is named app (when ./app is not a directory and only one project has that folder name)
 warden run ~/scratch -p Dev     any directory, with profile Dev (required when it is not a project)
 warden run app -p Other         a project with another profile: runs sandbox other-app, the assignment stays
 warden run . -- --continue      everything after -- goes to the agent
 ```
 
-`-p` and `--profile` take the profile's name, ignoring case. A directory that is not a project is not added as one. Warden refuses, before calling `sbx run`, when the profile is missing or uses kits that are not in the catalog, when another project's sandbox would get the same name, and when a sandbox of that name exists for another directory.
+`-p` and `--profile` take the profile's name, ignoring case (also as `-p=NAME` or `--profile=NAME`); flags may come before or after the directory. When several projects have the folder name you give, warden asks for the path instead. A directory that is not a project is not added as one. Warden refuses, before calling `sbx run`, when the profile is missing or uses kits that are not in the catalog, when another project's sandbox would get the same name, and when a sandbox of that name exists for another directory.
 
 ### Profiles and sandbox names
 
