@@ -32,6 +32,7 @@ Built on Bubble Tea v2, Bubbles v2 and Lip Gloss v2 (`charm.land/.../v2`). Use t
 | `internal/ui/profiles/` | The profiles screen |
 | `internal/ui/form/` | Labelled text fields with tab focus, used by the kit and profile forms |
 | `docs/` | Developer docs: this file, decision records, design docs and the roadmap (see [docs/README.md](README.md)) |
+| `LICENSE` | The MIT license warden is released under |
 | `CLAUDE.md`, `.github/pull_request_template.md` | The rule that every change updates the docs it makes wrong, for Claude and for PRs (see [Keeping the docs current](README.md#keeping-the-docs-current)) |
 
 ## Design

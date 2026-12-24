@@ -162,3 +162,7 @@ All settings live in one JSON file, `config.json`, inside a `warden` folder in y
 ## Development
 
 Requires Go 1.27 (pinned in `mise.toml`): `go run .` runs the TUI, `go test ./...` the tests. Everything else for contributors (build, CI, code layout, design rules, decisions, plans and the roadmap) is in [docs/](docs/README.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
