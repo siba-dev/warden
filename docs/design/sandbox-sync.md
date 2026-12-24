@@ -1,6 +1,6 @@
 # Design: sandboxes from profiles, kept in sync
 
-Status: proposal. The decisions behind it are in [0002](../decisions/0002-sandbox-sync-without-state.md). It relies on undocumented `sbx` behaviour, checked by hand on sbx v0.55.0 and v0.56.0 (below) and on v0.57.0 for a sandbox with only a workload kit; re-check it after an `sbx` upgrade.
+Status: implemented (December 2026). The decisions behind it are in [0002](../decisions/0002-sandbox-sync-without-state.md); launching, which replaced the create key, is in [0003](../decisions/0003-warden-launches-sandboxes.md). The user-facing behaviour is described in the [README](../../README.md#sync-status-update-and-delete). It relies on undocumented `sbx` behaviour, first checked by hand on sbx v0.55.0 and v0.56.0 (below) and on v0.57.0 for a sandbox with only a workload kit. The sbx compatibility pipeline now checks it against each new sbx version (see [development.md](../development.md)), and the saved answers in `internal/kitsync/testdata` keep it checked in normal CI.
 
 ## Goal
 
@@ -17,11 +17,11 @@ When a project is selected:
 3. **Desired**: for that profile, ask `sbx` what each kit resolves to now (see [Comparing kits](#comparing-kits)).
 4. **Applied**: read what each kit resolved to when the sandbox was created.
 5. **Compare**, kit by kit, and show a badge in the Details pane: `✓ in sync`, `⟳ out of date`, `profile removed`. The update dialog lists which kits differ.
-6. **Update** (`u`), after a confirm: `sbx rm`, then `sbx create` with the expected name, project and kits.
+6. **Update** (`u`), after a confirm: `sbx rm`, then `sbx create` with the expected name, project and kits. Updating from `enter` or `warden run` recreates it with `sbx run` instead ([0003](../decisions/0003-warden-launches-sandboxes.md)).
 
 `sbx` cannot change the kits of an existing sandbox: `sbx kit add` is deprecated and there is no `kit rm`. So an update is always a recreate, which loses everything outside the workspace. That is why warden always asks first, and says so in the dialog.
 
-Creating is `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...`, run without a shell.
+Creating is `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...` for `u`, and `sbx run --name NAME WORKLOAD PROJECT --kit MIXIN ...` when launching, both run without a shell.
 
 ## Comparing kits
 
@@ -69,7 +69,7 @@ Rejected: inferring the profile from the sandbox name alone (a renamed or hand-m
 
 ## Implementation plan
 
-One PR per step; each keeps CI green on Linux, macOS and Windows and updates the README.
+As planned; what shipped differs where noted at the end of this section. One PR per step; each keeps CI green on Linux, macOS and Windows and updates the README.
 
 1. **sbx client** (`internal/sbx`). New `Client` methods, each running `sbx --no-input … --json` without a shell:
     - `Inspect(ctx, name)`: `image`, `kits`, workspace.
@@ -82,7 +82,13 @@ One PR per step; each keeps CI green on Linux, macOS and Windows and updates the
 4. **Badges** in the Details pane: the status of the project's sandbox (a sandbox under another name than the expected one counts as out of date). The status is computed when a project is selected and on `r`, not on every 5 s poll, because `kit inspect` can build an image; results are cached per sandbox `image` and profile.
 5. **Update and delete.** `u` shows the list from step 2 and warns that anything outside the workspace is lost; confirming checks every kit with `kit inspect` first, then runs `sbx rm --force` (which stops a running sandbox) and `sbx create` with the expected name. `x` removes the sandbox after a confirm (`d` already removes the project).
 
-Steps 3 to 5 shipped together in one PR. The status is checked on select, on `r` and after a job, and the last result stays on screen while a new check runs.
+Steps 3 to 5 shipped together in one PR. What shipped differs from the plan:
+
+- The status is checked on select, on `r`, after a job and after running the sandbox, and the last result stays on screen while a new check runs. There is no cache: the check is not on the 5-second poll, so it runs rarely enough without one.
+- A sandbox under another name than the expected one is not shown as out of date: it is listed in the Details pane and left alone (see [Finding the profile](#finding-the-profile)).
+- The sync check also reports mixins in another order (`reordered`).
+- `kitsync.Gather` asks `sbx` for what `kitsync.Check` needs; `Check` stays pure.
+- The create key `c` was replaced by launching with `enter` and `warden run`, which create the sandbox with `sbx run` ([0003](../decisions/0003-warden-launches-sandboxes.md)).
 
 ## Open questions
 
