@@ -1,0 +1,17 @@
+version: 2
+
+builds:
+  - env: [CGO_ENABLED=0]
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    # No -X flag for the version: Go records the tag in the binary itself.
+    ldflags: [-s -w]
+
+# Plain binaries, such as warden_0.1.0_linux_amd64, instead of archives.
+archives:
+  - formats: [binary]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
