@@ -29,7 +29,7 @@ Creating is `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...`
 
 **Applied** (what the sandbox was built from), all from structured output:
 
-1. `sbx inspect NAME --json` gives `image`, for example `sandbox-kit-assembled:137f2c08810d13b8`, and `kits`, where a registry kit is pinned by digest (`docker.io/sbx/claude@sha256:cf5c…`) and a local kit appears by its kit name (`example-kit`).
+1. `sbx inspect NAME --json` gives `image`, for example `sandbox-kit-assembled:137f2c08810d13b8`, and `kits`, where a registry kit is pinned by digest (`docker.io/sbx/claude@sha256:cf5c…`) and a local kit appears by its absolute path (`/home/me/kits/example-kit`).
 2. `sbx template ls --json` lists `sandbox-kit-assembled:137f2c08810d13b8-kit-0`, `-kit-1`, … with their digests, one per kit.
 3. A local kit's `-kit-N` image has the same digest as an `sbx-kit-src:<name>-<hash>` image, for example `sbx-kit-src:example-kit-0425026fb446`. That tag is the kit's applied identity.
 
@@ -37,7 +37,7 @@ Creating is `sbx --no-input create --name NAME WORKLOAD PROJECT --kit MIXIN ...`
 
 So a local kit is in sync when the image built for its current source tag (`sbx-kit-src:<tag from kit inspect>` in `template ls`) has the same digest as the sandbox's `-kit-N` image. Compare digests, not tags: several source tags can share one built image when a changed file is not part of the build (adding a file the Dockerfile does not copy gave a new tag but the same image). Comparing digests means such a change does not ask for a pointless recreate. If the current tag has no built image yet, treat the kit as changed. A registry kit is in sync when its current digest equals the digest pinned in `inspect`'s `kits`.
 
-`sbx inspect`'s `kits` lists a local kit by its absolute path: by hand on sbx v0.55.0, and in the saved answers of v0.55.2, v0.56.0 and v0.57.0. It lists the registry workload pinned by digest but, on v0.55.0, a registry mixin unpinned (`sbx/gitlab`). The `-kit-N` images are **not** in `kits`' order: with `sbx/claude`, `sbx/gitlab` and a local kit listed in that order, the local kit was `-kit-1` and `sbx/gitlab` `-kit-2`. So warden takes which kits a sandbox has from `kits`, and whether each one's content changed from the digests: a kit is unchanged when what it builds to now is one of the sandbox's `-kit-N` digests (a registry kit's `-kit-N` image has the digest its reference resolves to).
+`sbx inspect`'s `kits` lists a local kit by its absolute path: by hand on sbx v0.55.0 (Linux) and v0.57.0 (macOS), and in the saved answers of v0.55.2, v0.56.0 and v0.57.0 (Linux). It lists the registry workload pinned by digest but, on v0.55.0, a registry mixin unpinned (`sbx/gitlab`). The `-kit-N` images are **not** in `kits`' order: with `sbx/claude`, `sbx/gitlab` and a local kit listed in that order, the local kit was `-kit-1` and `sbx/gitlab` `-kit-2`. So warden takes which kits a sandbox has from `kits`, and whether each one's content changed from the digests: a kit is unchanged when what it builds to now is one of the sandbox's `-kit-N` digests (a registry kit's `-kit-N` image has the digest its reference resolves to).
 
 Checked by hand with a minimal v3 mixin (a descriptor, a `FROM scratch` Dockerfile and one copied script) on sbx v0.55.0 (Linux) and v0.56.0 (macOS):
 
