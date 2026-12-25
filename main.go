@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime/debug"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -40,6 +41,9 @@ func run(c cli, args []string) error {
 		return err
 	case isHelp(args[0]) || (args[0] == "reset" && len(args) == 2 && isHelp(args[1])):
 		c.help()
+		return nil
+	case len(args) == 1 && (args[0] == "--version" || args[0] == "version"):
+		fmt.Println("warden", version())
 		return nil
 	case args[0] == "run":
 		ra, err := parseRun(args[1:])
@@ -108,6 +112,7 @@ func (c cli) usage() string {
 		{"warden run [DIR|PROJECT]", "launch a sandbox and attach to its agent (see Run)"},
 		{"warden reset [-y]", "delete warden's config (saved projects, kits and profiles)"},
 		{"warden help", "show this help"},
+		{"warden version", "show the version (also --version)"},
 	})
 }
 
@@ -162,4 +167,12 @@ func (c cli) reset(yes bool) error {
 	}
 	c.result(c.t.OK("✓ ")+"Removed "+c.t.Bold(config.Tilde(dir)), "  "+c.t.Dim("Next launch starts fresh."))
 	return nil
+}
+
+// version is the version Go recorded in the binary (the release tag), or "(devel)" if there is none.
+func version() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return info.Main.Version
+	}
+	return "(devel)"
 }

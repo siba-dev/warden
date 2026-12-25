@@ -33,3 +33,14 @@ func TestUnknownArgumentsPointToHelp(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestVersion(t *testing.T) {
+	for _, args := range [][]string{{"--version"}, {"version"}} {
+		if err := run(newCLI(), args); err != nil {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	if err := run(newCLI(), []string{"version", "extra"}); err == nil {
+		t.Error("version with extra arguments must fail")
+	}
+}

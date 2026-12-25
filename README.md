@@ -7,6 +7,18 @@ A convenience layer over Docker sandboxes (`sbx`): a terminal UI and a short com
 
 > **Status:** early. Warden manages a list of project directories and shows which `sbx` sandboxes use each one. You keep a catalog of kits, define profiles (a workload kit, the agent, plus mixins), give each project a profile and create its sandbox from it. Warden launches it (creating it first when needed) and hands your terminal to the agent, from the TUI or with `warden run`. It shows whether that sandbox still matches its profile, and updates (recreates) or deletes it.
 
+## Download
+
+Download the binary for your system from the [releases page](https://github.com/siba-dev/warden/releases). `darwin` in a file name means macOS. `checksums.txt` lists the SHA-256 checksum of each binary.
+
+On Linux and macOS, make the file executable first:
+
+```
+chmod +x warden_0.1.0_linux_amd64
+```
+
+The binaries are not signed, so macOS and Windows may warn when you open a downloaded one.
+
 ## Usage
 
 ```
@@ -14,6 +26,7 @@ warden                                           open the TUI
 warden run [DIR|PROJECT] [-p PROFILE] [-- ARGS]  launch a sandbox and attach to its agent
 warden reset [-y]                                delete warden's config (saved projects, kits and profiles); -y (--yes) skips the prompt
 warden help                                      show help (also -h and --help, and after reset)
+warden version                                   show the version (also --version)
 ```
 
 ### Screens and keys

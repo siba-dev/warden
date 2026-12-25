@@ -32,7 +32,7 @@ The top-level [README](../README.md) is for people who use warden. Everything fo
 Every PR updates the docs it makes wrong, in the same PR. Before opening one, check:
 
 - **README**: commands, flags, keys (the key table and the key help on screen agree), what warden shows and what it runs on `sbx`, the settings file.
-- **development.md**: the layout table when a package or file changes its job, CI and the sbx compatibility pipeline when a workflow changes, the Go version.
+- **development.md**: the layout table when a package or file changes its job, CI, the release workflow and the sbx compatibility pipeline when a workflow changes, the Go version.
 - **Design docs**: the plan while the feature is built; once it is, mark it implemented and note what differs.
 - **roadmap.md**: remove what the PR finishes and add it to "Done".
 - **Decision records**: a new one when the PR changes a recorded decision; never rewrite an accepted one.
