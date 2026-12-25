@@ -100,7 +100,7 @@ In `sbx`, a sandbox is made of kits: exactly one **workload** kit, which is the 
 A kit has four values:
 
 - **Kit** (the `id`): the reference warden will hand to `sbx`. One of:
-  - a local directory or ZIP file. Warden stores it as an absolute path, so `./x`, `../x` and `~/x` are resolved when you add it. As in `sbx`, a relative path must start with `./` or `../`.
+  - a local directory or ZIP file. A ZIP (as `sbx kit pack` makes it) can only hold a v2 kit, and sbx v0.57.0 deprecates v2 kits. Warden stores it as an absolute path, so `./x`, `../x` and `~/x` are resolved when you add it. As in `sbx`, a relative path must start with `./` or `../`.
   - a git URL: `git+https://github.com/org/repo.git#ref=v1.0&dir=mixins/foo` or `git+ssh://...`
   - a registry (OCI) reference: `ghcr.io/org/kit:1`, `org/kit:latest`. A bare name such as `python` is a registry reference too. Add a built-in agent by its registry reference, for example `sbx/claude`.
   
