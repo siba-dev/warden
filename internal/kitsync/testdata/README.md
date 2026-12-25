@@ -13,4 +13,5 @@ the sync check on it, without sbx.
 
 To add an sbx version, run the pipeline for it and add its artifact as `sbx-<version>` (the job log
 shows the same files). To stop supporting one, delete its directory. The paths are Linux paths, so
-the test is skipped on Windows; how sbx differs on macOS and Windows is covered in `kitsync_test.go`.
+the test is skipped on Windows. The tests in `kitsync_test.go` build their paths with
+`filepath.Abs`, so they also run on Windows.

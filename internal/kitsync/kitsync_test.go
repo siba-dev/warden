@@ -80,9 +80,6 @@ func TestCheck(t *testing.T) {
 		{"new source tag, same image", func(w *world) {
 			w.current[kitPath] = Current{Image: sbx.KitImage{Image: "sbx-kit-src:example-kit-1b7d02c3e9aa"}}
 		}, InSync, nil},
-		{"sbx v0.56.0 lists local kits by name", func(w *world) {
-			w.refs[1], w.refs[2] = "example-kit", "tools"
-		}, InSync, nil},
 		{"profile names the registry kit with a tag", func(w *world) {
 			w.profile.Workload = "docker.io/sbx/claude:latest"
 			w.current["docker.io/sbx/claude:latest"] = w.current["sbx/claude"]
@@ -92,10 +89,6 @@ func TestCheck(t *testing.T) {
 		}, OutOfDate, []Change{{KitChanged, kitPath}}},
 		{"kit edited, not built yet", func(w *world) {
 			w.current[kitPath] = Current{Image: sbx.KitImage{Image: "sbx-kit-src:example-kit-ffffffffffff"}}
-		}, OutOfDate, []Change{{KitChanged, kitPath}}},
-		{"kit edited, listed by name", func(w *world) {
-			w.refs[1] = "example-kit"
-			w.current[kitPath] = Current{Image: sbx.KitImage{Image: "sbx-kit-src:example-kit-e81f4c6d2b70"}}
 		}, OutOfDate, []Change{{KitChanged, kitPath}}},
 		{"registry tag moved", func(w *world) {
 			w.current["sbx/claude"] = Current{Image: sbx.KitImage{Image: "docker.io/sbx/claude@" + digest("3"), Digest: digest("3")}}
@@ -156,8 +149,7 @@ func TestCheckProfileRemovedAndUntraceable(t *testing.T) {
 	}
 }
 
-// The same kit at another path: where sbx shows paths it is a replaced kit; where it shows kit
-// names, it is the same kit, and its content decides.
+// The same kit at another path is a replaced kit, because sbx lists local kits by path.
 func TestCheckMovedKit(t *testing.T) {
 	w := newWorld()
 	moved := abs("moved-example-kit")
@@ -166,11 +158,7 @@ func TestCheckMovedKit(t *testing.T) {
 	got := w.check()
 	want := []Change{{KitRemoved, kitPath}, {KitAdded, moved}}
 	if got.State != OutOfDate || !reflect.DeepEqual(got.Changes, want) {
-		t.Errorf("by path: got %v %v, want %v", got.State, got.Changes, want)
-	}
-	w.refs[1] = "example-kit"
-	if got := w.check(); got.State != InSync {
-		t.Errorf("by name: got %v %v", got.State, got.Changes)
+		t.Errorf("got %v %v, want %v", got.State, got.Changes, want)
 	}
 }
 
@@ -184,16 +172,6 @@ func TestHelpers(t *testing.T) {
 	} {
 		if got := registryRepo(in); got != want {
 			t.Errorf("registryRepo(%s) = %q, want %q", in, got, want)
-		}
-	}
-	for in, want := range map[string]string{
-		kitSrc: "example-kit",
-		"docker.io/library/sbx-kit-src:my-kit-v2-0123456789ab": "my-kit-v2",
-		"sbx-kit-src:short-123":                                "",
-		"sbx-kit-src":                                          "",
-	} {
-		if got, _ := srcName(in); got != want {
-			t.Errorf("srcName(%s) = %q, want %q", in, got, want)
 		}
 	}
 	if s := (Change{KitChanged, "sbx/claude"}).String(); s != "sbx/claude: changed" {

@@ -6,7 +6,6 @@ package kitsync
 import (
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -45,7 +44,7 @@ func (k ChangeKind) String() string {
 }
 
 // Change is one difference. Kit is the catalog kit ID; for KitRemoved it is the reference
-// `sbx inspect` lists (a path, a kit name or a pinned registry reference); for KitsReordered it is "".
+// `sbx inspect` lists (a path or a registry reference); for KitsReordered it is "".
 type Change struct {
 	Kind ChangeKind
 	Kit  string
@@ -172,8 +171,7 @@ func unknown(reason string) Status { return Status{State: Unknown, Reason: reaso
 
 // same reports whether ref, a kit as `sbx inspect` lists it, is the catalog kit id. sbx lists a
 // registry kit by its reference (the workload pinned by digest, a mixin as given on sbx
-// v0.55.0), and a local kit by its path (sbx v0.55.0) or its kit name (v0.56.0); the name is
-// read from the kit's current source tag.
+// v0.55.0), and a local kit by its absolute path.
 func (in Input) same(ref, id string) bool {
 	if ref == "" {
 		return false
@@ -183,11 +181,7 @@ func (in Input) same(ref, id string) bool {
 	}
 	cur := in.Current[id].Image
 	if cur.Local() {
-		if samePath(ref, id) {
-			return true
-		}
-		name, ok := srcName(cur.Image)
-		return ok && ref == name
+		return samePath(ref, id)
 	}
 	return !filepath.IsAbs(ref) && registryRepo(ref) == registryRepo(id)
 }
@@ -208,21 +202,6 @@ func (in Input) changed(ref, id string, built map[string]bool) (bool, error) {
 		return now != pin, nil
 	}
 	return !built[now], nil
-}
-
-var srcTag = regexp.MustCompile(`^(.+)-[0-9a-f]{12}$`)
-
-// srcName is the kit name in a source image such as sbx-kit-src:example-kit-9eb78e1eae6a.
-func srcName(image string) (string, bool) {
-	_, tag, ok := strings.Cut(image[strings.LastIndex(image, "/")+1:], ":")
-	if !ok {
-		return "", false
-	}
-	m := srcTag.FindStringSubmatch(tag)
-	if m == nil {
-		return "", false
-	}
-	return m[1], true
 }
 
 func samePath(a, b string) bool {
