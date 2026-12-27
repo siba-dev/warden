@@ -12,7 +12,8 @@ CI (`.github/workflows/ci.yml`) runs on every pull request and on pushes to `mai
 
 Dependabot (`.github/dependabot.yml`) opens a PR every week for Go modules, with all minor and patch updates grouped into one, and for the GitHub Actions the workflows use.
 
-It does not update the Go version. Bump it by hand, in `go.mod` and `mise.toml` together.
+> [!IMPORTANT]
+> Dependabot does not update the Go version. Bump it by hand, in `go.mod` and `mise.toml` together.
 
 ## Releases
 
@@ -42,7 +43,10 @@ It saves the raw `sbx` answers as an artifact, also when it fails. There is one 
 
 Start it by hand from the Actions tab, for one sbx version at a time. It doesn't run on its own, because it pulls from Docker Hub, which limits how often an account can pull.
 
-It runs on Linux only, because GitHub's macOS and Windows runners can't start the microVMs `sbx` needs. It needs the repository secrets `DOCKER_USERNAME` and `DOCKER_PAT` (a Docker access token with Read scope).
+> [!NOTE]
+> It runs on Linux only, because GitHub's macOS and Windows runners can't start the microVMs `sbx` needs.
+
+It needs the repository secrets `DOCKER_USERNAME` and `DOCKER_PAT` (a Docker access token with Read scope).
 
 To run it on your own machine, see the comment on `TestSbxCompatibility`. You need a working `sbx` (KVM on Linux, signed in, git kits from `github.com/docker/` allowed) and an SSH agent, with or without keys.
 

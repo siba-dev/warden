@@ -8,7 +8,8 @@ Warden keeps all its settings in one file, `config.json`, in a `warden` folder i
 | macOS | `~/Library/Application Support/warden/config.json` |
 | Windows | `%AppData%\warden\config.json` |
 
-Everything in it can be changed in the app, so you don't need to edit it. If you do edit it by hand and a profile names a kit that isn't in the catalog, warden shows a warning instead of failing.
+> [!TIP]
+> Everything in it can be changed in the app, so you don't need to edit it. If you do edit it by hand and a profile names a kit that isn't in the catalog, warden shows a warning instead of failing.
 
 ## Example
 
@@ -42,7 +43,10 @@ Warden writes the file through a temporary file and a rename, so a crash can't l
 
 ## Versions
 
-`version` is the format of the file. A warden that is older than the file refuses to start and asks you to update it, rather than dropping settings it doesn't know.
+`version` is the format of the file.
+
+> [!IMPORTANT]
+> A warden that is older than the file refuses to start and asks you to update it, rather than dropping settings it doesn't know.
 
 Older files are upgraded for you:
 

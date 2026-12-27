@@ -6,9 +6,13 @@ Warden is a terminal app for [Docker Sandboxes](https://docs.docker.com/ai/sandb
 
 You tell warden once which kits you use and how you like to combine them. After that, you pick a project and press `enter`, or run `warden run` in its folder, and you are talking to your agent. Warden creates the sandbox the first time and reuses it after that. When you change a kit or a profile, warden notices that the sandbox is out of date and offers to rebuild it.
 
-Warden runs on Windows, Linux and macOS. It is a single binary with nothing else to install, apart from `sbx` itself.
+Warden runs on Windows, Linux and macOS. It is a single binary with nothing else to install.
 
-Warden is in an early stage.
+> [!IMPORTANT]
+> Warden needs [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/install/) (`sbx`) installed, and `sbx login` once.
+
+> [!NOTE]
+> Warden is in an early stage.
 
 ## What it does
 

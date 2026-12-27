@@ -23,4 +23,7 @@ Press `d` to remove a profile. Warden asks first. Projects that use it keep the 
 
 ## Kits that are missing
 
-A profile can only name a kit that is not in the catalog if you edited the [settings file](../reference/settings.md) by hand. Warden then shows a warning instead of failing. When you save the profile, the workload you picked replaces a missing one, and missing mixins are dropped.
+> [!NOTE]
+> A profile can only name a kit that is not in the catalog if you edited the [settings file](../reference/settings.md) by hand.
+
+Warden then shows a warning instead of failing. When you save the profile, the workload you picked replaces a missing one, and missing mixins are dropped.

@@ -6,7 +6,10 @@ A project is a folder you work in. Warden keeps a list of them on its main scree
 
 Press `a` to add a project. Warden opens its own directory chooser, which looks and works the same on every system. It shows folders only and starts in your home directory. Open a folder with `→` or `enter`, go up with `←`, and press `space` to choose the folder you are in. Press `.` to show hidden folders.
 
-Press `d` to remove the selected project. Warden asks first. Removing a project only takes it off the list: its files are not touched.
+Press `d` to remove the selected project. Warden asks first.
+
+> [!NOTE]
+> Removing a project only takes it off the list. Its files are not touched.
 
 ## Giving a project a profile
 
@@ -14,7 +17,10 @@ Each project can have one [profile](profiles.md). Press `s` and pick one, or pic
 
 That name is the profile name and the folder name joined with a dash, in lower case. Anything other than letters and digits becomes `-`, and the name is cut off at 63 characters. For example, profile `Web dev` on `~/code/warden` gives the sandbox `web-dev-warden`.
 
-If you switch a project to another profile while the old profile's sandbox still exists, warden asks whether to remove it. Keep it if you use more than one profile on the same project: when you switch back, warden finds it again.
+If you switch a project to another profile while the old profile's sandbox still exists, warden asks whether to remove it.
+
+> [!TIP]
+> Keep it if you use more than one profile on the same project. When you switch back, warden finds it again.
 
 ### When warden won't run a project
 
@@ -38,4 +44,5 @@ A few rules decide which sandboxes show up:
 
 If `sbx` is missing or you are not signed in, the Details pane says so and the rest of warden keeps working.
 
-Warden only ever changes the sandbox of the project's profile. Other sandboxes of the project, made by hand or from another profile, are listed but never touched.
+> [!NOTE]
+> Warden only ever changes the sandbox of the project's profile. Other sandboxes of the project, made by hand or from another profile, are listed but never touched.

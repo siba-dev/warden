@@ -6,11 +6,12 @@ This guide takes you from nothing to a running agent in a few minutes. You will 
 
 Warden drives Docker Sandboxes, so you need `sbx` first. Follow Docker's [install guide](https://docs.docker.com/ai/sandboxes/install/), then sign in once:
 
-```
+```sh
 sbx login
 ```
 
-Warden still opens without `sbx` or without signing in, but it can't show or start any sandboxes. It tells you so in the Details pane, for example `not signed in to Docker · try: sbx login`.
+> [!NOTE]
+> Warden still opens without `sbx` or without signing in, but it can't show or start any sandboxes. It tells you so in the Details pane, for example `not signed in to Docker · try: sbx login`.
 
 ## Install warden
 
@@ -18,17 +19,19 @@ Download the binary for your system from the [releases page](https://github.com/
 
 On Linux and macOS, make the file executable, for example:
 
-```
+```sh
 chmod +x warden_<version>_linux_amd64
 ```
 
-The binaries are not signed, so macOS and Windows may warn you when you open one.
+> [!WARNING]
+> The binaries are not signed, so macOS and Windows may warn you when you open one.
 
-If you have Go 1.27 or newer, you can also build and install it in one step:
-
-```
-go install github.com/siba-dev/warden@latest
-```
+> [!TIP]
+> If you have Go 1.27 or newer, you can also build and install it in one step:
+>
+> ```sh
+> go install github.com/siba-dev/warden@latest
+> ```
 
 Check that it works with `warden version`.
 
@@ -36,7 +39,7 @@ Check that it works with `warden version`.
 
 Start warden with no arguments:
 
-```
+```sh
 warden
 ```
 
@@ -65,15 +68,19 @@ A profile says which agent to run and which extra kits to add.
 3. Press `s` and pick the profile you just made.
 4. Press `enter`.
 
-The first run can take a few minutes, because `sbx` pulls and builds the sandbox. You see its progress in the terminal. Then your terminal belongs to the agent. When you quit the agent, you come back to warden.
+> [!NOTE]
+> The first run can take a few minutes, because `sbx` pulls and builds the sandbox. You see its progress in the terminal.
 
-The sandbox is named after the profile and the folder, for example `dev-myproject`. The next time you press `enter`, warden attaches to the same sandbox instead of creating a new one.
+Then your terminal belongs to the agent. When you quit the agent, you come back to warden.
+
+> [!TIP]
+> The sandbox is named after the profile and the folder, for example `dev-myproject`. The next time you press `enter`, warden attaches to the same sandbox instead of creating a new one.
 
 ## From the command line
 
 Once a project has a profile, you don't need the app to start it. In the project folder, run:
 
-```
+```sh
 warden run
 ```
 

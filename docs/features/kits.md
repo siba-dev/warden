@@ -17,7 +17,8 @@ Press `a` and fill in the form:
 
 You rarely need to type the name, description or type yourself. As soon as you leave the Kit field, warden asks `sbx` about the kit and fills in whatever is still empty. It leaves the type alone once you have chosen one, and you can change everything before you save. For a git, registry or v3 kit this can take a few seconds, and it needs the sbx daemon to be running.
 
-The Kit and Type values can't be changed later, because they are what identifies the kit. To point at another kit, add a new one.
+> [!IMPORTANT]
+> The Kit and Type values can't be changed later, because they are what identifies the kit. To point at another kit, add a new one.
 
 ## Editing a kit
 
@@ -33,7 +34,10 @@ Warden checks each kit when you add it and every time you open the kit screen:
 
 A kit that fails when you add it is not saved.
 
-`sbx` fetches a git or registry kit, and builds a v3 source kit, before it can check it. That is why a check can take a few seconds. A private git or registry kit needs `sbx login`.
+`sbx` fetches a git or registry kit, and builds a v3 source kit, before it can check it. That is why a check can take a few seconds.
+
+> [!TIP]
+> A private git or registry kit needs `sbx login`.
 
 ## Removing a kit
 
@@ -41,4 +45,9 @@ Press `d` to remove a kit. Warden asks first. A kit that a profile still uses ca
 
 ## Details
 
+<details>
+<summary>What warden asks <code>sbx</code></summary>
+
 To check a kit, warden runs `sbx --no-input kit inspect --format json`. It reads the name from the kit's `displayName` (or `name`), the `description` and the `kind`. In a kit's `spec.yaml`, a workload is `kind: workload` (v3) or `kind: sandbox` (v2, where `kind: agent` is accepted too).
+
+</details>

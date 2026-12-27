@@ -6,7 +6,7 @@ Thanks for helping out. This page covers what you need to build warden, test a c
 
 You need Go 1.27 (the version is pinned in `mise.toml`).
 
-```
+```sh
 go run .                                             # run the app (needs a real terminal)
 go test ./...                                        # run the tests
 GOOS=windows GOARCH=amd64 go build -o warden.exe .   # cross-compile (also darwin/arm64, linux/amd64, ...)
@@ -18,7 +18,7 @@ The tests don't need `sbx`: they use a fake client with saved `sbx` output. To t
 
 These checks must pass, and CI runs them on every pull request:
 
-```
+```sh
 gofmt -l .
 go vet ./...
 go mod tidy -diff
@@ -35,7 +35,10 @@ The PR template asks you to confirm that the docs match your change.
 
 ## Keep the docs current
 
-Every change updates the docs it makes wrong, in the same PR. Before you open one, check:
+> [!IMPORTANT]
+> Every change updates the docs it makes wrong, in the same PR.
+
+Before you open one, check:
 
 - **User docs** ([docs/getting-started.md](docs/getting-started.md), [docs/features/](docs/features/), [docs/reference/](docs/reference/)): commands, flags, keys, what warden shows and what it runs on `sbx`, and the settings file. The [key reference](docs/reference/keys.md) must match the key help on screen.
 - **The README**: when a feature is added or removed, or the getting-started steps change.

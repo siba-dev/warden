@@ -18,7 +18,10 @@ Starts a project's sandbox, or any folder's with a profile, and hands your termi
 
 ## `warden reset`
 
-Deletes warden's settings: your saved projects, kits and profiles. Warden asks first; `-y` (or `--yes`) skips the question. The next launch shows the welcome screen again.
+> [!CAUTION]
+> Deletes warden's settings: your saved projects, kits and profiles.
+
+Warden asks first; `-y` (or `--yes`) skips the question. The next launch shows the welcome screen again.
 
 It deletes the whole `warden` settings folder (see [Settings file](settings.md)). It never touches your project folders, your kits or your sandboxes.
 
