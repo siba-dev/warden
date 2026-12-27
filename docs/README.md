@@ -20,10 +20,6 @@
 ## Working on warden
 
 - [Contributing](../CONTRIBUTING.md): build, test, commits, and keeping the docs current.
-- [Architecture](architecture/overview.md): how warden talks to `sbx`, why it works this way, the code layout and the UI design rules.
+- [Architecture](architecture/overview.md): how warden talks to `sbx`, why it works this way, how the sync check works, the code layout and the UI design rules.
 - [CI and releases](contribute/ci-and-releases.md): the workflows, the release and the sbx compatibility pipeline.
 - [Roadmap](roadmap.md)
-
-### Design docs
-
-- [Sandboxes from profiles, kept in sync](design/sandbox-sync.md) (implemented)

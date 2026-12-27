@@ -1,6 +1,6 @@
 # warden
 
-A Go TUI and CLI over Docker sandboxes (`sbx`). The README is a short overview. The user docs are in `docs/` (getting started, features, reference); everything for contributors is in `CONTRIBUTING.md` and `docs/` (architecture, the reasons behind it and code layout, CI and releases, design docs, roadmap). `docs/README.md` lists all of it.
+A Go TUI and CLI over Docker sandboxes (`sbx`). The README is a short overview. The user docs are in `docs/` (getting started, features, reference); everything for contributors is in `CONTRIBUTING.md` and `docs/` (architecture, the reasons behind it and code layout, CI and releases, roadmap). `docs/README.md` lists all of it.
 
 ## Keep the docs current
 
@@ -11,8 +11,7 @@ Every change updates the docs it makes wrong, in the same commit or PR. Before y
 - A package or file that gains or loses a job: the layout table in `docs/architecture/overview.md`.
 - Workflow changes: `docs/contribute/ci-and-releases.md`.
 - A finished roadmap item: move it to "Done" in `docs/roadmap.md`.
-- A changed design choice: update "Why it works this way" in `docs/architecture/overview.md`.
-- A finished design: mark its design doc implemented and note what differs from the plan.
+- A changed design choice or a change to how the sync check works: update "Why it works this way" or "How the sync check works" in `docs/architecture/overview.md`.
 
 Fill in the Docs section of the PR template.
 

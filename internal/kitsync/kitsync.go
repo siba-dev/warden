@@ -1,6 +1,6 @@
 // Package kitsync works out whether a sandbox still matches the profile it was created from, as
-// docs/design/sandbox-sync.md describes. It is pure: the caller gathers what sbx reports
-// (sbx.AppliedKits, `sbx kit inspect` per kit, `sbx template ls`) and passes it in.
+// "How the sync check works" in docs/architecture/overview.md describes. It is pure: the caller
+// gathers what sbx reports (sbx.AppliedKits, `sbx kit inspect` per kit, `sbx template ls`) and passes it in.
 package kitsync
 
 import (

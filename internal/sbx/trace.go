@@ -12,8 +12,8 @@ import (
 )
 
 // This file traces a sandbox back to the kits it was built from, and a kit to what it builds to
-// now, as docs/design/sandbox-sync.md describes. It relies on image names that sbx uses
-// internally (sbx-kit-src, sandbox-kit-assembled:<id>-kit-N), checked on sbx v0.55.0,
+// now, as "How the sync check works" in docs/architecture/overview.md describes. It relies on
+// image names that sbx uses internally (sbx-kit-src, sandbox-kit-assembled:<id>-kit-N), checked on sbx v0.55.0,
 // v0.56.0 and v0.57.0. A chain that cannot be followed is reported as ErrUntraceable, never as a change.
 
 // ErrUntraceable means sbx's output does not have the shape the trace relies on, for example
