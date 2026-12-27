@@ -1,6 +1,6 @@
 # Design: sandboxes from profiles, kept in sync
 
-Status: implemented (December 2026). The decisions behind it are in [0002](../decisions/0002-sandbox-sync-without-state.md); launching, which replaced the create key, is in [0003](../decisions/0003-warden-launches-sandboxes.md). The user-facing behaviour is described in the [README](../../README.md#sync-status-update-and-delete). It relies on undocumented `sbx` behaviour, first checked by hand on sbx v0.55.0 and v0.56.0 (below) and on v0.57.0 for a sandbox with only a workload kit. The sbx compatibility pipeline now checks it against each new sbx version (see [development.md](../development.md)), and the saved answers in `internal/kitsync/testdata` keep it checked in normal CI.
+Status: implemented (December 2026). The decisions behind it are in [0002](../decisions/0002-sandbox-sync-without-state.md); launching, which replaced the create key, is in [0003](../decisions/0003-warden-launches-sandboxes.md). The user-facing behaviour is described in [Keeping sandboxes up to date](../features/sync.md). It relies on undocumented `sbx` behaviour, first checked by hand on sbx v0.55.0 and v0.56.0 (below) and on v0.57.0 for a sandbox with only a workload kit. The sbx compatibility pipeline now checks it against each new sbx version (see [CI and releases](../contribute/ci-and-releases.md#sbx-compatibility)), and the saved answers in `internal/kitsync/testdata` keep it checked in normal CI.
 
 ## Goal
 

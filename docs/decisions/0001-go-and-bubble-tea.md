@@ -25,5 +25,5 @@ Warden is written in **Go, with [Bubble Tea](https://github.com/charmbracelet/bu
 
 ## Consequences
 
-- One static binary per OS, cross-compiled in CI (see [development.md](../development.md)).
+- One static binary per OS, cross-compiled in CI (see [CI and releases](../contribute/ci-and-releases.md)).
 - UI code uses the Bubble Tea, Bubbles and Lip Gloss v2 APIs.
