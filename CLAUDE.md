@@ -1,17 +1,17 @@
 # warden
 
-A Go TUI and CLI over Docker sandboxes (`sbx`). The user docs are in `README.md`; everything for contributors (build, CI, code layout, design rules, decision records, design docs, roadmap) is in `docs/`, starting at `docs/README.md`.
+A Go TUI and CLI over Docker sandboxes (`sbx`). The README is a short overview. The user docs are in `docs/` (getting started, features, reference); everything for contributors is in `CONTRIBUTING.md` and `docs/` (architecture, the reasons behind it and code layout, CI and releases, roadmap). `docs/README.md` lists all of it.
 
 ## Keep the docs current
 
-Every change updates the docs it makes wrong, in the same commit or PR. Before you finish, read the parts of `README.md` and `docs/` that touch what you changed and fix them, following [Keeping the docs current](docs/README.md#keeping-the-docs-current). In particular:
+Every change updates the docs it makes wrong, in the same commit or PR. Before you finish, read the parts of `README.md`, `CONTRIBUTING.md` and `docs/` that touch what you changed and fix them, following [Keep the docs current](CONTRIBUTING.md#keep-the-docs-current). In particular:
 
-- New or changed commands, flags, keys, messages or `sbx` calls: the README (and the key table, which must match the key help on screen).
-- A package or file that gains or loses a job: the layout table in `docs/development.md`.
-- Workflow changes: the CI and pipeline paragraphs in `docs/development.md`.
+- New or changed commands, flags, keys, messages or `sbx` calls: the feature page in `docs/features/`, the reference in `docs/reference/`, and `docs/getting-started.md` where it names them. There is no full key list in the docs; the key help on screen is the reference.
+- A feature added or removed, or changed first steps: the README and `docs/getting-started.md`.
+- A package or file that gains or loses a job: the layout table in `docs/architecture/overview.md`.
+- Workflow changes: `docs/contribute/ci-and-releases.md`.
 - A finished roadmap item: move it to "Done" in `docs/roadmap.md`.
-- A changed decision: a new record in `docs/decisions/`, the old one marked superseded; never rewrite an accepted record.
-- A finished design: mark its design doc implemented and note what differs from the plan.
+- A changed design choice or a change to how the sync check works: update "Why it works this way" or "How the sync check works" in `docs/architecture/overview.md`.
 
 Fill in the Docs section of the PR template.
 
