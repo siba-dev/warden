@@ -1,5 +1,8 @@
 # warden
 
+> [!WARNING]
+> Warden is in an early stage.
+
 ## What is warden?
 
 Warden is a terminal app for [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`). It lets you start a coding agent for a project in one step, without typing out its kits every time.
@@ -10,9 +13,6 @@ Warden runs on Windows, Linux and macOS. It is a single binary with nothing else
 
 > [!IMPORTANT]
 > Warden needs [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/install/) (`sbx`) installed, and `sbx login` once.
-
-> [!NOTE]
-> Warden is in an early stage.
 
 ## What it does
 
