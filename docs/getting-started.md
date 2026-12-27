@@ -89,5 +89,4 @@ See [Running a sandbox](features/running.md) for everything `warden run` can do.
 ## Next steps
 
 - [Keeping sandboxes up to date](features/sync.md): what happens when you change a kit or a profile.
-- [Keys](reference/keys.md): every key on every screen.
 - [Settings file](reference/settings.md): where warden keeps your projects, kits and profiles.

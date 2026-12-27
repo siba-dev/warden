@@ -15,7 +15,6 @@
 ### Reference
 
 - [Commands](reference/commands.md)
-- [Keys](reference/keys.md)
 - [Settings file](reference/settings.md)
 
 ## Working on warden

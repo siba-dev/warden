@@ -10,7 +10,7 @@ warden version                                   show the version (also --versio
 
 ## `warden`
 
-Opens the app. See the [keys](keys.md) for what you can do there.
+Opens the app. The bottom line of every screen shows its keys.
 
 ## `warden run`
 

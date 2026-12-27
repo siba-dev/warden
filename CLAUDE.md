@@ -6,7 +6,7 @@ A Go TUI and CLI over Docker sandboxes (`sbx`). The README is a short overview. 
 
 Every change updates the docs it makes wrong, in the same commit or PR. Before you finish, read the parts of `README.md`, `CONTRIBUTING.md` and `docs/` that touch what you changed and fix them, following [Keep the docs current](CONTRIBUTING.md#keep-the-docs-current). In particular:
 
-- New or changed commands, flags, keys, messages or `sbx` calls: the feature page in `docs/features/` and the reference in `docs/reference/` (the key reference must match the key help on screen).
+- New or changed commands, flags, keys, messages or `sbx` calls: the feature page in `docs/features/`, the reference in `docs/reference/`, and `docs/getting-started.md` where it names them. There is no full key list in the docs; the key help on screen is the reference.
 - A feature added or removed, or changed first steps: the README and `docs/getting-started.md`.
 - A package or file that gains or loses a job: the layout table in `docs/architecture/overview.md`.
 - Workflow changes: `docs/contribute/ci-and-releases.md`.

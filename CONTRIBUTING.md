@@ -40,7 +40,7 @@ The PR template asks you to confirm that the docs match your change.
 
 Before you open one, check:
 
-- **User docs** ([docs/getting-started.md](docs/getting-started.md), [docs/features/](docs/features/), [docs/reference/](docs/reference/)): commands, flags, keys, what warden shows and what it runs on `sbx`, and the settings file. The [key reference](docs/reference/keys.md) must match the key help on screen.
+- **User docs** ([docs/getting-started.md](docs/getting-started.md), [docs/features/](docs/features/), [docs/reference/](docs/reference/)): commands, flags, the keys the guides mention, what warden shows and what it runs on `sbx`, and the settings file. There is no full key list: the key help on screen is the reference.
 - **The README**: when a feature is added or removed, or the getting-started steps change.
 - **[Architecture](docs/architecture/overview.md)**: the code layout table when a package or file gains or loses a job, the design rules, and "Why it works this way" when a reason there changes.
 - **[CI and releases](docs/contribute/ci-and-releases.md)**: when a workflow, the release or the sbx compatibility pipeline changes, or the Go version.
