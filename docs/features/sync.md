@@ -38,4 +38,4 @@ Press `l` to watch what `sbx` prints, live and full screen. You see each command
 
 An update runs `sbx kit inspect` on every kit (which may build a local kit), then `sbx rm --force` and `sbx create`. A delete runs `sbx rm --force`.
 
-To compare, warden doesn't keep any state of its own. It asks `sbx` what each kit was when the sandbox was built (`sbx inspect` and `sbx template ls`) and what it is now (`sbx kit inspect`), and compares the built images by digest. For a local kit that is its built image; for a registry kit it is the digest its tag points to. The full story is in the [design doc](../design/sandbox-sync.md) and in [decision 0002](../decisions/0002-sandbox-sync-without-state.md).
+To compare, warden doesn't keep any state of its own. It asks `sbx` what each kit was when the sandbox was built (`sbx inspect` and `sbx template ls`) and what it is now (`sbx kit inspect`), and compares the built images by digest. For a local kit that is its built image; for a registry kit it is the digest its tag points to. The full story is in the [design doc](../design/sandbox-sync.md) and in [Architecture](../architecture/overview.md#no-state-file-for-sandbox-sync).

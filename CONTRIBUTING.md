@@ -39,18 +39,17 @@ Every change updates the docs it makes wrong, in the same PR. Before you open on
 
 - **User docs** ([docs/getting-started.md](docs/getting-started.md), [docs/features/](docs/features/), [docs/reference/](docs/reference/)): commands, flags, keys, what warden shows and what it runs on `sbx`, and the settings file. The [key reference](docs/reference/keys.md) must match the key help on screen.
 - **The README**: when a feature is added or removed, or the getting-started steps change.
-- **[Architecture](docs/architecture/overview.md)**: the code layout table when a package or file gains or loses a job, and the design rules.
+- **[Architecture](docs/architecture/overview.md)**: the code layout table when a package or file gains or loses a job, the design rules, and "Why it works this way" when a reason there changes.
 - **[CI and releases](docs/contribute/ci-and-releases.md)**: when a workflow, the release or the sbx compatibility pipeline changes, or the Go version.
 - **Design docs** ([docs/design/](docs/design/)): the plan while the feature is built. Once it is, mark it implemented and note what differs from the plan.
 - **[Roadmap](docs/roadmap.md)**: remove what the PR finishes and add it to "Done".
-- **Decision records** ([docs/decisions/](docs/decisions/)): a new one when the PR changes a recorded decision. Never rewrite an accepted one.
 - **testdata READMEs**: when the files or how they are recorded change.
 
 [CLAUDE.md](CLAUDE.md) asks the same of Claude.
 
-### Decision records and design docs
+### Reasons and design docs
 
-A decision someone might later ask "why?" about gets a decision record: `docs/decisions/NNNN-short-title.md`, numbered in order, with the sections **Status**, **Context**, **Decision** and **Consequences**. Status is `proposed`, `accepted` or `superseded by NNNN`. A record is not rewritten once accepted: to change a decision, add a new record and mark the old one superseded.
+A choice someone might later ask "why?" about gets a short section under [Why it works this way](docs/architecture/overview.md#why-it-works-this-way).
 
 A feature that takes more than one PR gets a design doc in `docs/design/`, linked from the roadmap. It is kept current until the feature is built, then marked implemented, with what differs from the plan.
 

@@ -21,15 +21,9 @@
 ## Working on warden
 
 - [Contributing](../CONTRIBUTING.md): build, test, commits, and keeping the docs current.
-- [Architecture](architecture/overview.md): how warden talks to `sbx`, the code layout and the UI design rules.
+- [Architecture](architecture/overview.md): how warden talks to `sbx`, why it works this way, the code layout and the UI design rules.
 - [CI and releases](contribute/ci-and-releases.md): the workflows, the release and the sbx compatibility pipeline.
 - [Roadmap](roadmap.md)
-
-### Decision records
-
-- [0001: Go and Bubble Tea](decisions/0001-go-and-bubble-tea.md)
-- [0002: Sandbox sync without a state file](decisions/0002-sandbox-sync-without-state.md)
-- [0003: Warden launches sandboxes](decisions/0003-warden-launches-sandboxes.md)
 
 ### Design docs
 

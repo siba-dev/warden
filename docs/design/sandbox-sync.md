@@ -1,6 +1,6 @@
 # Design: sandboxes from profiles, kept in sync
 
-Status: implemented (December 2026). The decisions behind it are in [0002](../decisions/0002-sandbox-sync-without-state.md); launching, which replaced the create key, is in [0003](../decisions/0003-warden-launches-sandboxes.md). The user-facing behaviour is described in [Keeping sandboxes up to date](../features/sync.md). It relies on undocumented `sbx` behaviour, first checked by hand on sbx v0.55.0 and v0.56.0 (below) and on v0.57.0 for a sandbox with only a workload kit. The sbx compatibility pipeline now checks it against each new sbx version (see [CI and releases](../contribute/ci-and-releases.md#sbx-compatibility)), and the saved answers in `internal/kitsync/testdata` keep it checked in normal CI.
+Status: implemented (December 2026). Why it works this way, and why launching replaced the create key, is in [Architecture](../architecture/overview.md#why-it-works-this-way). The user-facing behaviour is described in [Keeping sandboxes up to date](../features/sync.md). It relies on undocumented `sbx` behaviour, first checked by hand on sbx v0.55.0 and v0.56.0 (below) and on v0.57.0 for a sandbox with only a workload kit. The sbx compatibility pipeline now checks it against each new sbx version (see [CI and releases](../contribute/ci-and-releases.md#sbx-compatibility)), and the saved answers in `internal/kitsync/testdata` keep it checked in normal CI.
 
 ## Goal
 
@@ -17,7 +17,7 @@ When a project is selected:
 3. **Desired**: for that profile, ask `sbx` what each kit resolves to now (see [Comparing kits](#comparing-kits)).
 4. **Applied**: read what each kit resolved to when the sandbox was created.
 5. **Compare**, kit by kit, and show a badge in the Details pane: `✓ in sync`, `⟳ out of date`, `profile removed`. The update dialog lists which kits differ.
-6. **Update** (`u`), after a confirm: `sbx rm`, then `sbx create` with the expected name, project and kits. Updating from `enter` or `warden run` recreates it with `sbx run` instead ([0003](../decisions/0003-warden-launches-sandboxes.md)).
+6. **Update** (`u`), after a confirm: `sbx rm`, then `sbx create` with the expected name, project and kits. Updating from `enter` or `warden run` recreates it with `sbx run` instead ([why](../architecture/overview.md#warden-launches-sandboxes)).
 
 `sbx` cannot change the kits of an existing sandbox: `sbx kit add` is deprecated and there is no `kit rm`. So an update is always a recreate, which loses everything outside the workspace. That is why warden always asks first, and says so in the dialog.
 
@@ -88,7 +88,7 @@ Steps 3 to 5 shipped together in one PR. What shipped differs from the plan:
 - A sandbox under another name than the expected one is not shown as out of date: it is listed in the Details pane and left alone (see [Finding the profile](#finding-the-profile)).
 - The sync check also reports mixins in another order (`reordered`).
 - `kitsync.Gather` asks `sbx` for what `kitsync.Check` needs; `Check` stays pure.
-- The create key `c` was replaced by launching with `enter` and `warden run`, which create the sandbox with `sbx run` ([0003](../decisions/0003-warden-launches-sandboxes.md)).
+- The create key `c` was replaced by launching with `enter` and `warden run`, which create the sandbox with `sbx run` ([why](../architecture/overview.md#warden-launches-sandboxes)).
 
 ## Open questions
 
