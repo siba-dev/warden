@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"runtime/debug"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/term"
 
 	"github.com/siba-dev/warden/internal/config"
+	"github.com/siba-dev/warden/internal/logfile"
 	"github.com/siba-dev/warden/internal/sbx"
 	"github.com/siba-dev/warden/internal/theme"
 	"github.com/siba-dev/warden/internal/ui"
@@ -20,7 +22,13 @@ import (
 
 func main() {
 	c := newCLI()
-	if err := run(c, os.Args[1:]); err != nil {
+	logs := logfile.Open(version(), os.Args[1:])
+	err := run(c, os.Args[1:])
+	if err != nil {
+		slog.Error("warden exited", "error", err.Error())
+	}
+	_ = logs.Close()
+	if err != nil {
 		var code exitCode
 		if errors.As(err, &code) {
 			os.Exit(int(code))
@@ -132,7 +140,8 @@ func (c cli) help() {
 		{"warden run ~/x -p Dev", "any directory, with profile Dev"},
 		{"warden run . -- --continue", "pass --continue to the agent"},
 	}) + "\n\n")
-	lipgloss.Print(" " + c.t.Dim("Config: "+configHint()) + "\n\n")
+	lipgloss.Print(" " + c.t.Dim("Config: "+configHint()) + "\n")
+	lipgloss.Print(" " + c.t.Dim("Log:    "+logHint()) + "\n\n")
 }
 
 func configHint() string {
@@ -141,6 +150,14 @@ func configHint() string {
 		return "unknown"
 	}
 	return config.Tilde(dir) + "/config.json"
+}
+
+func logHint() string {
+	p, err := logfile.Path()
+	if err != nil {
+		return "off (no cache folder)"
+	}
+	return config.Tilde(p)
 }
 
 func (c cli) reset(yes bool) error {

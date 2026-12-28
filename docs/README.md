@@ -15,7 +15,7 @@
 ### Reference
 
 - [Commands](reference/commands.md)
-- [Settings file](reference/settings.md)
+- [Settings file](reference/settings.md) and [log file](reference/settings.md#log-file)
 
 ## Working on warden
 

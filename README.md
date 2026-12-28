@@ -30,7 +30,7 @@ To install warden and start your first sandbox, see [Getting started](docs/getti
 
 - [Getting started](docs/getting-started.md)
 - [Features](docs/README.md#features)
-- Reference: [commands](docs/reference/commands.md), [settings file](docs/reference/settings.md)
+- Reference: [commands](docs/reference/commands.md), [settings file](docs/reference/settings.md), [log file](docs/reference/settings.md#log-file)
 - [Architecture](docs/architecture/overview.md)
 - [Roadmap](docs/roadmap.md)
 

@@ -23,7 +23,7 @@ Starts a project's sandbox, or any folder's with a profile, and hands your termi
 
 Warden asks first; `-y` (or `--yes`) skips the question. The next launch shows the welcome screen again.
 
-It deletes the whole `warden` settings folder (see [Settings file](settings.md)). It never touches your project folders, your kits or your sandboxes.
+It deletes the whole `warden` settings folder (see [Settings file](settings.md)). It never touches your project folders, your kits, your sandboxes or the [log file](settings.md#log-file).
 
 `warden reset --help` shows the help instead of resetting.
 

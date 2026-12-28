@@ -100,6 +100,7 @@ func runLogged(ctx context.Context, clean func(string, error) string, args ...st
 func runTo(ctx context.Context, log io.Writer, clean func(string, error) string, args ...string) ([]byte, error) {
 	path, err := exec.LookPath("sbx")
 	if err != nil {
+		logCall(ctx, args, 0, ErrNotInstalled, nil, "")
 		return nil, ErrNotInstalled
 	}
 	cmd := exec.CommandContext(ctx, path, append([]string{"--no-input"}, args...)...)
@@ -112,7 +113,10 @@ func runTo(ctx context.Context, log io.Writer, clean func(string, error) string,
 			cmd.Stdout = io.MultiWriter(&out, log)
 		}
 	}
-	if err := cmd.Run(); err != nil {
+	start := time.Now()
+	err = cmd.Run()
+	logCall(ctx, args, time.Since(start), err, out.Bytes(), errb.String())
+	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("sbx %s: %w", args[0], ctx.Err())
 		}
