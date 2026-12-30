@@ -2,8 +2,12 @@ package sbx
 
 import (
 	"context"
+	"errors"
 	"io"
+	"log/slog"
 	"os/exec"
+	"strings"
+	"time"
 )
 
 // RunSpec is a sandbox to launch with `sbx run`, which attaches the terminal to its agent.
@@ -42,7 +46,19 @@ func (Exec) Run(ctx context.Context, spec RunSpec, in io.Reader, out, errw io.Wr
 	}
 	cmd := exec.CommandContext(ctx, path, spec.Args()...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, errw
-	return cmd.Run()
+	start := time.Now()
+	err = cmd.Run()
+	// stdout and stderr are the agent's session on the terminal: only the outcome is logged.
+	attrs := []any{"cmd", strings.Join(spec.Args(), " "), "duration", time.Since(start).Round(time.Millisecond).String()}
+	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			attrs = append(attrs, "exit", exit.ExitCode())
+		}
+		attrs = append(attrs, "error", err.Error())
+	}
+	slog.Info("sbx run ended", attrs...)
+	return err
 }
 
 // SamePath reports whether a and b name the same directory, after resolving symlinks and,

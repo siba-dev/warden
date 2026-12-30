@@ -10,7 +10,7 @@ When you select a project, the Details pane shows whether its sandbox still matc
 
 - `✓ in sync`: every kit is still the same as when the sandbox was built.
 - `⟳ out of date · press u`, with what changed: a kit's content, a mixin added or removed, the mixins' order, or the workload.
-- `? status unknown`, with the reason: a kit that `sbx` can't inspect, or `sbx` output that warden can't follow. Warden never calls a sandbox out of date when it can't tell.
+- `? status unknown`, with the reason: a kit that `sbx` can't inspect, or `sbx` output that warden can't follow. Warden never calls a sandbox out of date when it can't tell. The [log file](../reference/settings.md#log-file) has the reason and what `sbx` answered.
 
 Warden checks when you select a project, when you press `r`, after an update or delete, and after you ran the sandbox. It doesn't check on the 5-second refresh, because a check can build a local kit, which is slow.
 

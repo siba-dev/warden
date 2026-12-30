@@ -8,6 +8,7 @@ require (
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/charmbracelet/x/ansi v0.12.2
 	github.com/charmbracelet/x/term v0.2.2
+	gopkg.in/natefinch/lumberjack.v2 v2.2.1
 )
 
 require (
